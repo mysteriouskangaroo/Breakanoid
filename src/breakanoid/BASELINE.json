@@ -1,0 +1,18 @@
+{
+  "tree": "originals",
+  "source": "b660ec6ee90eabe8ab3ffa6f88dcd20ba6175124db36c6708f434b9caf812cb2",
+  "pages": "c9a8b273118b5289db7925b8",
+  "mcu": [
+    11,
+    87
+  ],
+  "corrections": {},
+  "program": "5871bc1c156ec177642a31b21d8f163bf2634d087a6b0c1c7c1607d6f87701b6",
+  "sockets": {
+    "a75__01-1.ic17": 32768,
+    "a75__11.ic16": 32768
+  },
+  "mame": "smoke passed",
+  "archive": "237930640a2ad506560fb094bd1465f1bf3a746791dd8d4d50c02e8de03747cd",
+  "status": "passed"
+}

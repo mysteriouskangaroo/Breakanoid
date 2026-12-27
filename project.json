@@ -1,0 +1,30 @@
+{
+  "driver": "arkanoid",
+  "revision": "World, older",
+  "mame": "C:/games/mame/wolfmame256/mame.exe",
+  "ghidra": "../GyrussNova/ghidra_12.2_PUBLIC_20261016/ghidra_12.2_PUBLIC",
+  "assembler": "build/sjasmplus-1.24.1.win/sjasmplus.exe",
+  "seven_zip": "C:/Program Files/7-Zip/7z.exe",
+  "template": "roms/arkanoid.7z",
+  "program": [
+    "a75__01-1.ic17",
+    "a75__11.ic16"
+  ],
+  "assets": {
+    "a75__06.ic14": "90f77b273e25be1dad43bf919695517730eadbf65df21b1e94af1b0a94196960",
+    "a75__03.ic64": "d2fc9c7acf12661ca40ac7e4de12764d81a7e175df524a9747cff74269269a0e",
+    "a75__04.ic63": "32a1652be14cee8e4a49e9d513b3aeae077d8e973998e44bef0f64bb9c591ec5",
+    "a75__05.ic62": "733ec864ab7438ef52134e6be84425417fa88c4cd7dbdf7375c0f365d321b86f",
+    "a75-07.ic24": "7788bb329067bf46dacefced874372cf92e12f76d22392de937b33e851e0fa48",
+    "a75-08.ic23": "fab58605bb69bc2d0729a5dddaa1558cdb3c29969d0d7b6d943d597b67d648fc",
+    "a75-09.ic22": "dc481f1c2680848c819aefc9e42f7aa9bbf27b17fdf69aae9a65869d57e06c61",
+    "arkanoid_mcu.ic14": "cfc785d1f4a075a05b03f5f203032330054b55290143dba94b8cf56fbc045bb2",
+    "a75-06__bootleg_68705.ic14": "9c3236147cbbd0cc7f3f3f0f68b17a97d9424044cacd2d5832020d5b63120019",
+    "arkanoid1_68705p3.ic14": "d9ed56a45e476dd7634148c1d36ddab462e971c15d3da30394774937fed6cd31",
+    "bootstrap.bin": "da10fc02370395d9f4caca94db12c8092e65ade1fbbc044e65ba0088f1a95d19"
+  },
+  "mame_version": "WolfMAME 0.256",
+  "cpu_hz": 6000000,
+  "mcu_hz": 3000000,
+  "chip_bytes": 32768
+}

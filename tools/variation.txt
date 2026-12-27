@@ -1,0 +1,50 @@
+01fc SelectScores Swap both the native five records and the three-byte HUD best when changing modes.
+04cc PaintRound Count plus one prevents stage completion on an empty board.
+04db ServeSpeed Restore the initial movement tier and reset per-ball flags.
+14d4 NearRoof Leave the stock speed floor to Classic.
+14e1 ShrinkPaddle Move each anchor inward four pixels once per ball for a 24-pixel Vaus.
+16bd SpeedPolicy Let the stock angle and movement path consume the selected speed.
+16d9 ReturnPolicy Ignore the paddle overlap at launch.
+1f6f MenuScores Select the dial choice before reading Start.
+236f BonusPolicy Skip the score award in Breakanoid only.
+237a ContinuePolicy Force no continuations when the third ball drains.
+2383 ClearMode Clear mode before entering attract.
+238a ChooseLives Initialize both player phases and choose three lives or the cabinet DIP.
+3010 InitRanks Leave the second table empty and load the stock Classic defaults.
+3025 FirstRanks Show Classic first in the attract ranking cycle.
+302c NextRanks Repeat the credit-aware ranking display for Breakanoid.
+345c EnemyPolicy Force zero spawn capacity after the page check.
+3468 CurrentPhase Select the active player via ED6F bit 1.
+3473 LowerBase Pick the active player extension of 91 cells.
+41a8 AdvanceCounter Return thresholds 8, 20 and 48 with high-brick promotion.
+41eb PlainBricks Set four blue rows, four holes and four green rows.
+4e00 ContactSpeed Pay by current color. The top eight rows also accelerate the ball.
+4e30 ShadowGuard Protect the first extended row during native erasure.
+5494 RestoreGrid Restore Classic map cells or construct the progressive wall.
+5bc0 ShrinkSweep Reverse the two periods of effect 09 on Breakanoid's first sound slot.
+5d68 March Move the native grid down and recolor the three boundary rows.
+5dc6 ChangeBand Recolor a tile at a score boundary while preserving holes.
+7404 SlideTiles Update visible VRAM while preserving the background.
+7450 AdvanceSound Send enemy explosion command 14h to the native sound queue after each shift.
+7455 LatchShrink Set ShortBat and request the E sound once per ball.
+74ee RankHead Identify the mode on the initials and attract screens.
+766e PaintTop Draw the next pair of tiles with native attributes.
+7db0 ShowMenu Preserve title and draw the mode choices.
+7dfb MenuInput Use modular dial deltas and keep the player-count prompt.
+9090 LowDispatch Route crossings below row 18 to the extended collision grid.
+9cf4 ShiftLower Discard the last row and import the last native row.
+9de0 RestoreLower Repaint the extension and count survivors at serve time.
+9e06 LowTile Convert a local index into a bottom section tile address.
+bf98 LowHit Award ten points and reuse the stock erase tail.
+bfe4 TextureRow Adjust background phase before replacing a destroyed brick.
+c680 ScoreBank Which mode owns the native rankings, independent of the gameplay flag.
+c681 OtherRanks Five parked scores with rounds and initials, then the HUD best.
+c700 Mode Zero for Classic and one for Breakanoid.
+c704 Returns Progressive paddle counter for this ball.
+c705 Boost Upper-row latch.
+c706 ShortBat Ceiling latch.
+c708 Phase1 Player one row phase.
+c709 Phase2 Player two row phase.
+c70b Texture Stage 1 background row offset.
+c710 LowGrid1 Player one rows 19 through 25.
+c76b LowGrid2 Player two rows 19 through 25.

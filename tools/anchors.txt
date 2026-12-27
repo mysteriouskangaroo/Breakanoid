@@ -1,0 +1,47 @@
+0000 Reset IM1 startup and destructive RAM test before the stack is used.
+0038 FrameIRQ Feed watchdog, refresh I/O and dispatch tasks unless nested.
+00a9 RunTasks C000-C009 hold ten countdowns with saved stack pointers at C00A.
+0111 YieldTask Save both register banks before switching stacks.
+0340 StreamProgram Send 0000-BFFE inclusive to the MCU. Require 55 then zero.
+05b5 ServeTask Verify page 2 before setting up the current board.
+0638 PaintBoard Draw the background and populate ED83 from the active brick grid.
+06fe SetServeSpeed MCU supplies initial ball speed. A new serve rebuilds both paddle halves.
+078e BallFrame MCU 92 command consumes ED83 to detect round clear.
+0900 ChooseSpeed Stock contact count EF63 may advance speed and adjust angle.
+0a6a DetectDrain A ball beyond F7 becomes inactive. EF62 marks the loss.
+0ca8 UpdatePaddle Move both sprite halves and publish C43A and C43B.
+13c1 PaddleReturn The ball has rebounded. Test for catch after computing the native angle.
+1447 RoofSpeed Check the round speed floor near the ceiling.
+148f RoofBounce Upward ball hit the roof. Reflect the angle and release the paddle latch.
+15be SampleControls MCU dial exchange, sprite transfer and AY inputs.
+17a7 PowerOn Test RAM before resetting the MCU.
+21f1 DrawText Draw a length-prefixed string at HL using the palette in A.
+23b5 FrameUI Coin, score, bonus and HUD service.
+2723 AddScore Add DE in BCD tens to the active score.
+2785 CheckBonus Compare active BCD score against the next extra life threshold.
+2dd3 TestRAM Destructive startup check for video, sprite and work RAM.
+3623 EnemyTask Check page 1 before polling the enemy budget.
+3653 EnemyBudget Enemy task reads its spawn limit after the page checksum.
+4eea MetalTask Check page 0 before scanning for metal bricks.
+5575 DrawStage Paint the round background before counting bricks.
+5639 DrawCell Low bits 01 normal, 10 capsule-capable, 11 metal.
+5854 BrickContact MCU resolves the cell address. Empty cells return carry.
+599a HitAward Award a destroyed brick. HL still points to its grid cell.
+5aca GridToVideo Thirteen cells per row. Row step 2, brick step -128.
+925a AttractReset Reset orientation before the next attract cycle.
+92ee CreditPrompt Draw the credit prompt above the start button instructions.
+9333 PollStart Refresh player count prompt and read Start on D00C.
+9367 LoadLives Copy DIP-selected lives to P1 and then P2.
+956e LoseLife Decrement ED71 and invoke game over at zero.
+965b LoadStage Resolve round and player map through the original MCU.
+9739 GridLoaded MCU-selected level copied into the current player grid, 234 cells.
+9b74 ContinueOption Bit 0 set suppresses continuation when lives run out.
+c43a PaddleRight First half anchor.
+c43b PaddleLeft Second half anchor.
+c462 BallSpeed Base movement tier before angle adjustment.
+c47c Dial Current reading.
+ed6f PlayerFlags Bit 1 selects P2.
+ed71 Lives Includes the current serve.
+ed83 Remaining Count of breakable cells.
+ed88 GridPtr Player-specific address, 13 by 18.
+ef64 EnemyLimit Maximum simultaneous enemies.

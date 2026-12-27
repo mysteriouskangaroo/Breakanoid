@@ -1,0 +1,40 @@
+local m=manager.machine
+local mem=m.devices[":maincpu"].spaces["program"]
+local sys=m.ioport.ports[":SYSTEM"].fields
+local function u(a) return mem:read_u8(a) end
+local function w(a,x) mem:write_u8(a,x) end
+local dial=m.ioport.ports[":P1"].fields["Dial"]
+local f=0
+local short=false
+local reset=false
+local boost=false
+
+emu.register_frame_done(function()
+ f=f+1
+ if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
+ if f==740 then dial:set_value(36) end
+ if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
+ if f==1501 then
+    -- Clear the top band for a ceiling rebound. Then put the band back.
+    for i=0,51 do w(0xed8b+i,0) end
+    w(0xed83,53)
+    w(0xc4a5,33) w(0xc446,33) w(0xc4d7,3) w(0xc4d8,0) w(0xc4d9,0)
+ end
+ if f==1506 then
+  assert(u(0xc706)==1 and u(0xc43a)-u(0xc43b)==8 and u(0xc462)==4,"ceiling "..u(0xc706).." speed "..u(0xc462))
+  assert(u(0xed71)==3,"bonus life granted")
+ end
+ if f==1507 then
+  for i=0,51 do w(0xed8b+i,21) end
+  w(0xed83,105)
+ end
+ if f==1522 then
+  assert(u(0xc462)==9 and u(0xc705)==1 and u(0xc43a)-u(0xc43b)==8)
+  m.video:snapshot()
+ end
+ if f>1501 and f<1800 and u(0xc706)==1 then short=true end
+ if f>1501 and u(0xc705)==1 then boost=true end
+ if f>1550 and u(0xed71)==2 and u(0xc706)==0 and u(0xc43a)-u(0xc43b)==16 then reset=true end
+ if f>1550 and u(0xc700)==0 then assert(short and reset and boost and u(0xc700)==0)
+  print('PASS roof - seeded roof hit, short bat, boost, no extra life, reset on loss') m:exit() end
+end)
