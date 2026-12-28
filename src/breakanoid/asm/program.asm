@@ -4,8 +4,15 @@ Blue        equ 21
 Orange      equ 5
 Green       equ 13
 Yellow      equ 29
+SlowSpeed   equ 4
+FastSpeed   equ 7
 ScoreBank   equ $c680       ; owner of EF79-EF9B and C4DF-C4E1
 OtherRanks  equ $c681       ; five 7-byte records then 3 HUD bytes through C6A6
+Scene       equ $c6a7
+FadeLeft    equ $c6a8
+LastScroll  equ $c6a9
+Seed        equ $c6aa
+ColumnBase  equ $c6b0       ; 26 top tile IDs through C6C9
 Mode        equ $c700
 Choice      equ $c701
 PrevDial    equ $c702
@@ -399,7 +406,7 @@ StreamProgram:
 ; The stock drawing pass counts bricks. Keep a one-cell reserve for
 ; the MCU round-clear test, including when a ball erases the last brick.
 PaintRound:
-    call $5575
+    call DrawScene
     ld a,(Mode)
     or a
     ret z
@@ -417,7 +424,7 @@ ServeSpeed:
     ld (Boost),a
     ld (Launched),a
     ld (Texture),a
-    ld a,4
+    ld a,SlowSpeed
     ld ($c462),a
     ret
     assert $ <= $04fa
@@ -873,7 +880,8 @@ ChooseSpeed:
     ld ($c46b),a
     xor a
     ld ($c46c),a
-    call $0b34
+    assert $ == $0997
+    call FadeFrame
     call DetectDrain
     call UpdatePaddle
     rst $20    ; yield one frame
@@ -1822,10 +1830,10 @@ SpeedPolicy:
     jr z,.classic
     ld a,($c4a5)
     cp $df
-    jp nc,$095c
+    jp nc,MoveProgressive
     ld a,1
     ld (Launched),a
-    jp $095c
+    jp MoveProgressive
 .classic:
     ld a,($c462)
     jp $0903
@@ -2294,6 +2302,11 @@ ChooseLives:
 .save:
     ld ($ed76),a
     ret
+; Mirror 095C-0961 with a mode-specific movement entry.
+MoveProgressive:
+    ld hl,$c4a5
+    call FixedSpeed
+    jp $0962
     assert $ <= $23ad
     if $ < $23ad
         defs $23ad-$,0
@@ -2817,6 +2830,11 @@ LowerBase:
     ret z
     ld l,$6b
     ret
+StepSeed:
+    ld a,(Seed)
+    add a,7
+    ld (Seed),a
+    jp StartScatter
     assert $ <= $348a
     if $ < $348a
         defs $348a-$,0
@@ -3089,25 +3107,23 @@ AdvanceCounter:
     jr nz,.speed
     ld (hl),128
 .speed:
+    ; The first fast brick locks speed for this ball. Promote only
+    ; the wall counter, even if the hit came before return four.
     ld a,(Boost)
     or a
-    jr z,.normal
+    jr z,.fallback
     ld a,(hl)
     cp 28
     jr nc,.test
     ld (hl),28
     jr .test
-.normal:
+.fallback:
+    ; Switch once on return 30. Only a fast brick sets Boost and
+    ; brings the wall forward. The return count wraps to 128.
     ld a,(hl)
-    cp 4
-    ld a,5
-    jr c,.set
-    ld a,(hl)
-    cp 12
-    ld a,6
-    jr c,.set
-    ld a,7
-.set:
+    cp 30
+    jr nz,.test
+    ld a,FastSpeed
     ld ($c462),a
 .test:
     ld a,(hl)
@@ -3125,6 +3141,13 @@ AdvanceCounter:
     ret nz
     jp March
 
+; Preserve 10CA's stack frame. Bypass the stock +2 to (IX+2) for
+; shallow angles 6 through 10 modulo 16. Keep motion and collisions.
+FixedSpeed:
+    push hl
+    jp $10e6
+    assert $ <= $41e8
+    defs $41e8-$,0
 ; Four full blue rows, four blank, four green. Clear the rest per player.
 PlainBricks:
     ld a,(Mode)
@@ -3352,7 +3375,7 @@ PlainBricks:
     db $18,$07,$26,$08,$21,$0a,$28,$0b,$26,$0d,$15,$0f,$26,$ff,$ff,$73 ; 4df0
     assert $ == $4e00
 ; All live cells carry the tier for their current height. Score units are
-; tens. The upper two colors also set the per-serve accelerated speed.
+; tens. The first upper-band hit also locks in the fast tier.
 ContactSpeed:
     push af
     ld a,(Mode)
@@ -3373,9 +3396,10 @@ ContactSpeed:
     jr z,.fast
     ld e,7
 .fast:
+    ; Blue and orange share one ceiling. Repeated hits do not stack.
     ld a,1
     ld (Boost),a
-    ld a,9
+    ld a,FastSpeed
     ld ($c462),a
     jp AddScore
 
@@ -3388,6 +3412,11 @@ ShadowGuard:
     cp $c9
     jp nz,$5ab7
     scf
+    ret
+DarkHole:
+    ld hl,$3c3c
+    ld ($c66d),hl
+    ld ($c66f),hl
     ret
     assert $ <= $4e4a
     if $ < $4e4a
@@ -3481,10 +3510,10 @@ MetalTask:
     ; copy. tools/project.py verifies every cell against the original.
     assert $ == $5042
 StageRuns:
-    db 131,100, 196,38, 0,0, 1,48, 0,0, 0,50, 0,54, 2,52
+    db 131,100, 196,38, 0,39, 1,48, 0,0, 0,50, 0,54, 2,52
     db 165,64, 0,0, 3,48, 0,48, 158,76, 0,48, 0,76, 0,56
-    db 0,56, 1,48, 167,67, 0,49, 0,0, 0,0, 0,0, 1,92
-    db 1,50, 150,80, 2,136, 0,0
+    db 0,56, 1,48, 167,67, 0,49, 0,53, 0,52, 0,52, 1,92
+    db 1,50, 150,80, 2,136, 0,39
     assert $ == $507a
     db $00,$00,$ff,$00,$00,$00 ; 507a
     db $00,$00,$00,$00,$00,$00,$00,$02,$02,$00,$02,$02,$00,$00,$00,$00 ; 5080
@@ -3569,7 +3598,7 @@ StageRuns:
     ret
     assert $ == $548a
 LastRuns:
-    db 0,0, 210,24, 0,48, 0,50, 1,52
+    db 0,52, 210,24, 0,48, 0,50, 1,52
 RestoreGrid:
     ld a,(Mode)
     or a
@@ -4181,11 +4210,19 @@ GridToVideo:
     ret z
     set 3,c
     ret
-    db $c5,$3a,$72,$ed,$e6,$03,$01,$04,$04,$20,$03,$01,$03,$04,$cd,$9c ; 5b40
+    db $c5 ; 5b40
+    assert $ == $5b41
+    call TextureStage
+    assert $ == $5b44
+    db $e6,$03,$01,$04,$04,$20,$03,$01,$03,$04,$cd,$9c ; 5b44
     db $5b,$e5,$28,$04,$0e,$10,$18,$02,$0e,$0c,$dd,$21,$6d,$c6,$cd,$7d ; 5b50
     db $5b,$dd,$23,$dd,$23,$7b,$e6,$03,$fe,$03,$7b,$20,$02,$d6,$04,$d6 ; 5b60
     db $03,$cb,$7f,$28,$01,$81,$5f,$cd,$7d,$5b,$e1,$c1,$c9,$d5,$7b,$d6 ; 5b70
-    db $04,$30,$01,$81,$57,$21,$bb,$5b,$3a,$72,$ed,$e6,$03,$cd,$50,$20 ; 5b80
+    db $04,$30,$01,$81,$57,$21,$bb,$5b ; 5b80
+    assert $ == $5b88
+    call TextureStage
+    assert $ == $5b8b
+    db $e6,$03,$cd,$50,$20 ; 5b8b
     db $7e,$83,$dd,$77,$00,$7e,$82,$dd,$77,$01,$d1,$c9,$f5,$7a,$cd,$b6 ; 5b90
     db $5b,$57,$3e,$0c,$93,$cb,$27,$3c,$41,$cd,$b6,$5b,$cb,$27,$cb,$27 ; 5ba0
     db $82,$5f,$16,$00,$f1,$c9,$90,$30,$fd,$80,$c9,$00,$0c,$1c,$2c,$00 ; 5bb0
@@ -4443,10 +4480,48 @@ ChangeBand:
     db $6e,$c0,$fd,$77,$02,$c9,$e1,$d1,$c9,$7e,$fd,$cb,$00,$5e,$20,$11 ; 64c0
     db $fd,$cb,$00,$de,$e6,$f0,$0f,$0f,$0f,$0f,$47,$7e,$e6,$0f,$28,$16 ; 64d0
     db $c9,$fd,$cb,$00,$9e,$e6,$0f,$47,$fd,$34,$06,$23,$7e,$e6,$f0,$28 ; 64e0
-    db $05,$0f,$0f,$0f,$0f,$c9,$37,$c9,$00,$00,$00,$00,$00,$00,$00,$00 ; 64f0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6500
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6510
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$06,$06 ; 6520
+    db $05,$0f,$0f,$0f,$0f,$c9,$37,$c9 ; 64f0
+    assert $ == $64f8
+; Each player's score is packed BCD in tens. Only the units of
+; 100,000 and 10,000 affect the remainder after four scenes.
+ScoreScene:
+    ld hl,$c4d7
+    ld a,($ed6f)
+    bit 1,a
+    jr z,.read
+    ld l,$db
+.read:
+    ld a,(hl)
+    add a,a
+    ld b,a
+    inc hl
+    ld a,(hl)
+    rrca
+    rrca
+    rrca
+    rrca
+    add a,b
+    and 3
+    ret
+; On a new serve the native draw pass can paint the destination directly.
+DrawScene:
+    ld b,a
+    ld a,(Mode)
+    or a
+    ld a,b
+    jp z,$5575
+    xor a
+    ld (FadeLeft),a
+    ld (LastScroll),a
+    call LoadScene
+    ld a,(Scene)
+    jp $5575
+    assert $ <= $652d
+    if $ < $652d
+        defs $652d-$,0
+    endif
+    assert $ == $652d
+    db $ff,$06,$06 ; 652d
     db $06,$06,$06,$06,$06,$06,$06,$ff,$00,$00,$ff,$00,$00,$00,$00,$00 ; 6530
     db $00,$00,$00,$00,$ff,$00,$00,$ff,$00,$ff,$ff,$ff,$ff,$ff,$ff,$ff ; 6540
     db $00,$ff,$00,$00,$ff,$00,$ff,$00,$00,$00,$00,$00,$ff,$00,$ff,$00 ; 6550
@@ -4470,10 +4545,49 @@ ChangeBand:
     db $21,$05,$00,$19,$6e,$03,$0a,$0b,$e6,$f0,$67,$7d,$bc,$38,$0b,$eb ; 6670
     db $36,$01,$23,$71,$23,$70,$23,$d1,$72,$c9,$d1,$c9,$fe,$ee,$d8,$fe ; 6680
     db $ee,$20,$06,$3e,$ff,$32,$95,$e9,$c9,$3e,$00,$32,$95,$e9,$c9,$dd ; 6690
-    db $7e,$08,$cd,$ae,$67,$38,$00,$c9,$00,$00,$00,$00,$00,$00,$00,$00 ; 66a0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 66b0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 66c0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1d,$1d,$1d,$1d ; 66d0
+    db $7e,$08,$cd,$ae,$67,$38,$00,$c9 ; 66a0
+    assert $ == $66a8
+; Use the native offset, repeat width and lit color at $5629.
+; Cache the top tile IDs from right to left for scrolling and dissolves.
+LoadScene:
+    call ScoreScene
+    ld (Scene),a
+    add a,a
+    add a,a
+    ld hl,$5629
+    call $2050
+    ld a,(hl)
+    add a,$86
+    ld d,a
+    inc hl
+    ld e,(hl)
+    inc hl
+    ld a,(hl)
+    ld ($c66b),a
+    ld hl,ColumnBase+25
+    ld b,26
+.repeat:
+    ld c,e
+    ld a,d
+.column:
+    ld (hl),a
+    dec hl
+    dec b
+    ret z
+    add a,4
+    dec c
+    jr nz,.column
+    jr .repeat
+StartScatter:
+    ld ix,Scatter
+    jp SetOrigin
+    assert $ <= $66da
+    if $ < $66da
+        defs $66da-$,0
+    endif
+    dw SUM6
+    assert $ == $66dc
+    db $1d,$1d,$1d,$1d ; 66dc
     db $1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1e,$1e,$1e,$1e,$1e,$1e,$1e ; 66e0
     db $1e,$1e,$1e,$1e,$1e,$1e,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 66f0
     db $00,$00,$00,$11,$11,$ff,$00,$ff,$12,$11,$12,$ff,$00,$ff,$12,$11 ; 6700
@@ -4495,10 +4609,40 @@ ChangeBand:
     db $c7,$c4,$3c,$32,$c7,$c4,$21,$98,$7e,$cd,$50,$20,$3e,$33,$86,$32 ; 6800
     db $18,$d0,$3e,$ef,$ed,$47,$c9,$3e,$ff,$32,$95,$e9,$3e,$ff,$32,$91 ; 6810
     db $e8,$3e,$03,$32,$92,$e8,$3e,$3f,$f6,$00,$32,$9b,$e8,$32,$1b,$e9 ; 6820
-    db $3e,$01,$32,$93,$e8,$32,$13,$e9,$c9,$00,$00,$00,$00,$00,$00,$00 ; 6830
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6840
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6850
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$0a,$0a,$0a ; 6860
+    db $3e,$01,$32,$93,$e8,$32,$13,$e9,$c9 ; 6830
+    assert $ == $6839
+; End of the single-ball update. A march uses most of its frame.
+; Skip one tick when the wall moved and resume with its new phase.
+FadeFrame:
+    ld a,(Mode)
+    or a
+    jp z,$0b34
+    ld hl,LastScroll
+    ld a,(Texture)
+    cp (hl)
+    ld (hl),a
+    jp nz,$0b34
+    ld a,(FadeLeft)
+    or a
+    jr nz,.active
+    call ScoreScene
+    ld hl,Scene
+    cp (hl)
+    jp z,$0b34
+    call BeginFade
+.active:
+    cp 32
+    call z,LoadScene
+    call StepSeed
+    ld hl,FadeLeft
+    dec (hl)
+    jp $0b34
+    assert $ <= $686d
+    if $ < $686d
+        defs $686d-$,0
+    endif
+    assert $ == $686d
+    db $0a,$0a,$0a ; 686d
     db $0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a,$00,$00,$00,$00,$00,$00 ; 6870
     db $00,$00,$00,$00,$00,$00,$00,$00,$00,$03,$03,$03,$00,$03,$03,$03 ; 6880
     db $00,$03,$03,$03,$00,$00,$03,$0e,$03,$00,$03,$0e,$03,$00,$03,$0e ; 6890
@@ -4703,10 +4847,11 @@ SlideTiles:
     ld a,(hl)
     pop hl
     cp $c9
-    ld a,$e1
+    ld a,($c66b)
     jr nz,.bottom
-    ld a,$29
+    sub $b8
 .bottom:
+    inc a
     ld (hl),a
     inc l
     pop bc
@@ -4714,11 +4859,7 @@ SlideTiles:
     ld a,(de)
     push de
     push bc
-    ld c,a
-    ld a,(Texture)
     inc a
-    and 3
-    add a,c
     ld (hl),a
     dec l
     dec l
@@ -4829,8 +4970,11 @@ PaintTop:
     ld d,a
     ld a,(NewRow)
     or a
-    ld a,$29
-    jr z,.top
+    jr nz,.brick
+    ld a,($c66b)
+    sub $b7
+    jr .top
+.brick:
     ld a,c
     and 1
     add a,$68
@@ -4851,10 +4995,9 @@ PaintTop:
     ld (hl),$c9
     inc l
     ret
-ColumnBase:
-    db $8a,$86,$8e,$8a,$86,$8e,$8a,$86,$8e
-    db $8a,$86,$8e,$8a,$86,$8e,$8a,$86,$8e
-    db $8a,$86,$8e,$8a,$86,$8e,$8a,$86
+Scatter:
+    db 5,25,11,16,4,23,7,28,12,0,19,3,24
+    db 10,30,18,6,21,8,27,15,2,17,1,20,31
     assert $ <= $76be
     if $ < $76be
         defs $76be-$,0
@@ -5055,9 +5198,37 @@ MenuInput:
     db $03,$02,$fd,$9a,$21,$fe,$20,$fc,$01,$02,$fd,$2f,$fb,$15,$02,$b6 ; 7f60
     db $00,$14,$02,$97,$a6,$ff,$b7,$04,$c6,$00,$16,$ca,$00,$17,$27,$08 ; 7f70
     db $c6,$00,$18,$c7,$00,$19,$20,$0a,$02,$03,$02,$fd,$c6,$00,$10,$a4 ; 7f80
-    db $0f,$97,$d6,$03,$5d,$b7,$00,$17,$00,$00,$00,$00,$00,$00,$00,$00 ; 7f90
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 7fa0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$15 ; 7fb0
+    db $0f,$97,$d6,$03,$5d,$b7,$00,$17 ; 7f90
+    assert $ == $7f98
+; Tile $1c2 and the next three are solid black on all six background
+; palettes. Incoming rows and holes should go dark during the first pass.
+BeginFade:
+    ld hl,ColumnBase
+    ld de,ColumnBase+1
+    ld bc,25
+    ld (hl),$c2
+    ldir
+    ld a,64
+    ld (FadeLeft),a
+    ret
+TextureStage:
+    ld a,(Mode)
+    or a
+    ld a,($ed72)
+    ret z
+    ld a,(Scene)
+    ret
+ErasePattern:
+    add a,d
+    and 3
+    ld d,a
+    jp $5b40
+    assert $ <= $7fbf
+    if $ < $7fbf
+        defs $7fbf-$,0
+    endif
+    assert $ == $7fbf
+    db $15 ; 7fbf
     db $15,$15,$15,$15,$15,$15,$16,$15,$15,$15,$15,$15,$15,$ff,$ff,$ff ; 7fc0
     db $ff,$19,$ff,$19,$ff,$ff,$ff,$ff,$15,$15,$ff,$00,$00,$00,$00,$00 ; 7fd0
     db $00,$00,$00,$00,$ff,$15,$15,$ff,$19,$00,$00,$00,$00,$00,$00,$00 ; 7fe0
@@ -5175,11 +5346,46 @@ MenuInput:
     db $2e,$2e,$2e,$2e,$2e,$2e,$30,$31,$08,$42,$4c,$41,$4e,$4b,$20,$20 ; 86e0
     db $20,$08,$4e,$4f,$52,$4d,$41,$4c,$20,$20,$08,$49,$54,$45,$4d,$20 ; 86f0
     db $20,$20,$20,$08,$49,$4d,$4f,$54,$41,$52,$54,$59,$08,$48,$41,$52 ; 8700
-    db $44,$20,$20,$20,$20,$08,$4b,$45,$59,$20,$20,$20,$20,$20,$00,$00 ; 8710
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 8720
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 8730
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 8740
-    db $00,$00,$1d,$1d,$1d,$1d,$1d,$ff,$00,$ff,$1d,$1d,$1d,$1d,$1d,$19 ; 8750
+    db $44,$20,$20,$20,$20,$08,$4b,$45,$59,$20,$20,$20,$20,$20 ; 8710
+    assert $ == $871e
+; Each column visits all 32 logical rows in 32 ticks (stride 7).
+; Rows 25-28 below the wall are stationary. Only rows 0-24 travel.
+Dissolve:
+    ld de,ColumnBase
+    ld b,26
+.loop:
+    ld a,(Seed)
+    add a,(ix+0)
+    and 31
+    ld c,a
+    cp 25
+    jr c,.moving
+    cp 29
+    call c,FadeTile
+.moving:
+    ld a,(Texture)
+    neg
+    add a,c
+    and 31
+    cp 25
+    call c,FadeTile
+    inc ix
+    inc de
+    ld a,l
+    sub 64
+    ld l,a
+    jr nc,.same
+    dec h
+.same:
+    djnz .loop
+    ret
+    assert $ <= $8750
+    if $ < $8750
+        defs $8750-$,0
+    endif
+    dw SUM8
+    assert $ == $8752
+    db $1d,$1d,$1d,$1d,$1d,$ff,$00,$ff,$1d,$1d,$1d,$1d,$1d,$19 ; 8752
     db $19,$19,$19,$19,$ff,$00,$ff,$19,$19,$19,$19,$19,$ff,$ff,$02,$ff ; 8760
     db $ff,$ff,$00,$ff,$ff,$ff,$02,$ff,$ff,$15,$15,$15,$15,$15,$ff,$00 ; 8770
     db $ff,$15,$15,$15,$15,$15,$11,$11,$11,$11,$11,$ff,$00,$ff,$11,$11 ; 8780
@@ -6762,10 +6968,48 @@ LowTile:
     db $04,$88,$dd,$36,$05,$80,$dd,$36,$02,$02,$dd,$36,$03,$02,$dd,$36 ; bdf0
     db $06,$02,$dd,$36,$07,$03,$dd,$21,$f3,$ef,$dd,$36,$02,$02,$dd,$36 ; be00
     db $03,$04,$dd,$36,$04,$02,$01,$00,$01,$c5,$21,$7d,$c4,$dd,$21,$f3 ; be10
-    db $ef,$cd,$4a,$11,$e7,$c1,$78,$b1,$20,$ef,$25,$00,$00,$00,$00,$00 ; be20
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; be30
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; be40
-    db $00,$00,$0d,$0d,$0d,$0d,$0d,$0d,$0d,$0e,$0d,$0e,$0d,$0e,$0d,$00 ; be50
+    db $ef,$cd,$4a,$11,$e7,$c1,$78,$b1,$20,$ef,$25 ; be20
+    assert $ == $be2b
+; HL = column origin, DE = pattern base pointer, A = visible row,
+; C = unscrolled row. Only touch background cells, keeping the native
+; shadow bit. Brick IDs and the lives strip precede $86 in this bank.
+FadeTile:
+    push hl
+    add a,a
+    add a,l
+    ld l,a
+    inc l
+    ld a,(hl)
+    cp $86
+    jr c,.done
+    ld a,c
+    and 3
+    push bc
+    ld b,a
+    ld a,(de)
+    add a,b
+    ld (hl),a
+    pop bc
+    dec l
+    ld a,($c66b)
+    inc a
+    bit 7,(hl)
+    jr nz,.lit
+    sub $b8
+.lit:
+    ld (hl),a
+.done:
+    pop hl
+    ret
+SetOrigin:
+    ld hl,$e706
+    jp Dissolve
+    assert $ <= $be52
+    if $ < $be52
+        defs $be52-$,0
+    endif
+    assert $ == $be52
+    db $0d,$0d,$0d,$0d,$0d,$0d,$0d,$0e,$0d,$0e,$0d,$0e,$0d,$00 ; be52
     db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$01,$01,$01,$ff ; be60
     db $ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$00,$00,$00,$00,$00,$00,$00 ; be70
     db $00,$00,$00,$00,$00,$00,$11,$11,$11,$11,$11,$11,$11,$12,$11,$11 ; be80
@@ -6833,16 +7077,16 @@ LowHit:
     pop hl
     jp $59b5
 
-; The original background restorer uses D modulo four for Stage 1.
+; Select the visible pattern for both upper and lower brick erasure.
 TextureRow:
     ld a,(Mode)
     or a
     jp z,$5b40
+    ld a,(ColumnBase)
+    cp $c2
+    jp nc,DarkHole
     ld a,(Texture)
-    add a,d
-    and 3
-    ld d,a
-    jp $5b40
+    jp ErasePattern
     assert $ <= $bffa
     if $ < $bffa
         defs $bffa-$,0

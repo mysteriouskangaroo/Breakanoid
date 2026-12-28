@@ -5,6 +5,13 @@ local sys=m.ioport.ports[":SYSTEM"].fields
 local dial=m.ioport.ports[":P1"].fields["Dial"]
 local function u(a) return mem:read_u8(a) end
 local f,returns,phase,boosts=0,0,0,0
+-- The idle loop at 03C5 polls C435 every 29 cycles. Leave at least
+-- 100 polls (about 2.9% of a frame) even on consecutive wall moves.
+local idle,minIdle=0,10000
+local idleTap=mem:install_read_tap(0xc435,0xc435,"idle",function(_,value)
+ if value==0 then idle=idle+1 end
+end)
+local previousSpeed=4
 local last={}
 local explosions,played=0,0
 -- The native dispatcher stores the accepted effect ID at E883.
@@ -64,21 +71,39 @@ emu.register_frame_done(function()
   m.video:snapshot()
  end
  if f>1480 then
+  assert(idleTap and idle>=100,"idle margin "..idle.." at frame "..f)
+  minIdle=math.min(minIdle,idle)
+  idle=0
   local y,x=u(0xc4a5),u(0xc4a6)
   if y>0 and y<232 then
-   local delta=x-(u(0xc43a)+u(0xc43b))/2-4
+   local delta=x-(u(0xc43a)+u(0xc43b))/2-6
    dial:set_value((u(0xc47c)+math.max(-22,math.min(22,delta)))%256)
   end
   assert(u(0xc658)==0 and u(0xc659)==0,"power-up")
   for a=0xc4fe,0xc504,3 do assert(u(a)==0,"enemy") end
   assert(u(0xed71)==3 and u(0xed72)==0 and u(0xed86)==0 and u(0xed8a)==0,"unexpected transition")
   local n=u(0xc704)
-  if u(0xc705)==1 then boosts=boosts+1 end
+  if u(0xc705)==1 then
+   if boosts==0 then
+    assert(n==returns,"wall moved on a brick")
+    local fastHit=false
+    for i=0,103 do
+     if (last[i]==5 or last[i]==21) and cell(i)==0 then fastHit=true end
+    end
+    assert(fastHit,"boost without a fast brick")
+   end
+   boosts=boosts+1
+  end
+  local speed=(boosts>0 or n>=30) and 7 or 4
+  assert(u(0xc462)==speed,"speed "..n.." frame "..f)
+  if u(0xc707)==1 then assert(u(0xc43f)==previousSpeed,"motion tier "..f) end
+  previousSpeed=speed
   if n==returns then
    for i=0,324 do
     local old=last[i]
     if old and old~=0 and cell(i)==0 then
      earned=earned+points[old]
+     if old==5 or old==21 then assert(boosts>0,"missed boost") end
      hits[old]=true
     end
    end
@@ -88,8 +113,6 @@ emu.register_frame_done(function()
    local expected=returns+1
    if boosts>0 then expected=math.max(expected,28) end
    assert(n==expected,"counter "..n)
-   local speed=boosts>0 and 9 or n>=12 and 7 or n>=4 and 6 or 5
-   assert(u(0xc462)==speed,"speed "..n)
    local move=n>=48 or (n>=20 and n%2==0) or (n>=8 and n%4==0)
    if move then
     phase=phase+1
@@ -103,12 +126,13 @@ emu.register_frame_done(function()
   assert(soundTap and explosions==phase,"enemy sounds "..explosions.." advances "..phase)
   assert(u(0xc708)==phase,"wrong phase "..n)
   for i=0,324 do last[i]=cell(i) end
-  if phase==14 and n==40 and f%5==0 and not captured then m.video:snapshot() captured=true end
+  if phase==14 and f%5==0 and not captured then m.video:snapshot() captured=true end
   assert(channelTap and played<=phase and played>=phase-1,"started "..played.." advances "..phase)
   if phase==24 and played==24 then
    assert(n>=48 and boosts>0 and low)
-   for id in pairs(points) do assert(hits[id],"missing tier "..id) end
-   print("PASS field - 24 advances, 24 enemy sounds, complete video and collision grids")
+   -- This dial path reaches both fast colors before the end of the test.
+   for _,id in ipairs({21,5,13,29}) do assert(hits[id],"missing tier "..id) end
+   print("PASS field - 24 advances, 24 enemy sounds, complete video and collision grids, minimum idle polls "..minIdle)
    m:exit()
   end
  end

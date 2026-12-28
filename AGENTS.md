@@ -18,6 +18,6 @@ World older Arkanoid parent in WolfMAME 0.256 with the original Z80 and MCU.
   CI uses -SkipPackaging and builds the original first. Maintain both
   Ghidra imports using tools/Initialize-Ghidra.ps1 and the anchor lists.
   Reimport replaces the database view. Keep new analysis reproducible.
-- Keep local play isolated using tools/Start-Mame.ps1. Never install or
+- Keep local play isolated using Start-Mame.ps1. Never install or
   release automatically. Separate scripted checks from manual verification
   and hardware clearance.

@@ -5,10 +5,11 @@ the same machine with the stock MCU, graphics, sound and controls.
 
 ## Play
 
-Run this in PowerShell from C:\code\Breakanoid.
+Double-click `Start-Mame.bat` in the project root or run it from Command Prompt.
+You can also run the PowerShell script with the same options.
 
 ```powershell
-.\tools\Start-Mame.ps1
+.\Start-Mame.ps1
 ```
 
 Wait for the hardware check and insert a credit (5 by default). Turn the
@@ -18,7 +19,7 @@ normal fire button to serve. Escape exits WolfMAME.
 
 Both program chips differ from the stock manifest. Expect two checksum
 warnings from MAME. The machine's internal checks still run. To launch the
-unmodified source-built game use `./tools/Start-Mame.ps1 -Tree originals`.
+unmodified source-built game use `./Start-Mame.ps1 -Tree originals`.
 
 Breakanoid opens with four rows of blue bricks, four empty rows, then
 four rows of green. Each new band has four rows and the same four-row
@@ -34,12 +35,22 @@ one hit and changes color and value as it moves down.
 
 The wall advances on a successful paddle return. Its first moves come at
 returns 8, 12 and 16. From 20 it moves every other return, then every
-return from 48. Upper bricks accelerate the ball and can bring the next
-move forward. Each advance plays the enemy explosion sound. Hit the
-ceiling and the Vaus shrinks from 32 to 24 pixels for the rest of that
+return from 48. Each advance plays the enemy explosion sound.
+
+Every ball starts slow. Hitting blue or orange switches it to fast for
+the rest of that ball and can bring the next wall move forward. If you
+miss both colors, the 30th paddle return switches the ball to fast while
+keeping the usual wall schedule. Green and yellow only award points.
+
+Hit the ceiling and the Vaus shrinks from 32 to 24 pixels for the rest of that
 ball. The E pickup sound sweeps downward as the Vaus shrinks. All six
 rebound angles remain available. Three lives per player, no power-ups, metal bricks, enemies, extra
 lives or continues.
+
+Every 10,000 points, the background dissolves through black while play
+continues. The four Arkanoid patterns cycle from blue to green, blue maze,
+red and back to blue at 40,000. Each player gets the pattern for their
+own score on every serve.
 
 ## High scores
 
@@ -63,7 +74,7 @@ archive. Keep both input files untouched.
 ./build.ps1 -Tree originals
 ./build.ps1 -SkipDeployment
 python tools/test_game.py
-./tools/Start-Mame.ps1 -SmokeTest
+./Start-Mame.ps1 -SmokeTest
 ```
 
 Each local build places arkanoid.zip under its own src/<tree>/build

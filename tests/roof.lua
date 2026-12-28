@@ -28,8 +28,13 @@ emu.register_frame_done(function()
   for i=0,51 do w(0xed8b+i,21) end
   w(0xed83,105)
  end
+ if f==1510 then
+  assert(u(0xed83)==104 and u(0xc4d9)==7,"first blue worth 70")
+  assert(u(0xc704)==0 and u(0xc705)==1 and u(0xc462)==7,"early blue speed")
+ end
  if f==1522 then
-  assert(u(0xc462)==9 and u(0xc705)==1 and u(0xc43a)-u(0xc43b)==8)
+  assert(u(0xed83)<104 and u(0xc43f)==7,"repeated blue hits must not stack")
+  assert(u(0xc462)==7 and u(0xc705)==1 and u(0xc43a)-u(0xc43b)==8)
   m.video:snapshot()
  end
  if f>1501 and f<1800 and u(0xc706)==1 then short=true end

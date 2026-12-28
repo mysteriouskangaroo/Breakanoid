@@ -11,7 +11,9 @@ The following offsets refer to the local arcade program, not a console port.
 | --- | --- |
 | 3182 and 3198 | Mode 0 selects Progressive. Modes 1 and 2 take different paths. |
 | 362F, 3655 and 36C0 | Serve resets width, return count and speed. |
-| 32D7 through 32F5 | Increment per return. Overflow resumes at 128. Below the boost tier use the speed entry indexed by returns divided by four, capped at 3. |
+| 32D7 through 32F5 | Increment per return. Overflow resumes at 128. Below speed 8, index 3365 by the return count divided by four, capped at index 3. Entries 5, 6, 6, 7 change serve speed 4 at returns 1, 4 and 12. There is no step at 8. |
+| 3315 through 3364 | Below speed 8, the rebound depends on the contact point and return count. The angle steepens on return 4, goes wide on 8 and settles at a middle angle on 12. |
+| 30EF through 314D | Both motion components use the speed byte. With no fast hit, measured travel per update stays near 3.5 pixels from return 12 through 64, including 28 and 30. Breakanoid's 30-return fallback is a tuning choice. |
 | 3369, 2C98 and 2CDD | A brick in the top eight rows sets speed 9. The row table flag begins at index 4, corresponding to arcade coordinates 23 through 30. |
 | 3356 and 2E38 | A return at speed 8 or above raises the count to at least 28 before the advance test. A brick hit alone never moves the board. |
 | 2E58 through 2E6D | Below seven, hold. Below 20, multiples of four. Below 48, even counts. From 48, every return. |
@@ -59,11 +61,23 @@ when a brick breaks. The score display uses Arkanoid's units of ten.
 
 ## Movement and rendering
 
-Use Arkanoid movement and bounce angles. Speed starts at 4, then rises
-to 5, 6 and 7 on returns 1, 4 and 12. The first two color bands immediately
-set speed 9 and promote the next return to at least 28. The slower opening
-and subsequent increases follow the progression visible in the clip.
-Trajectories and elapsed travel times vary with Arkanoid's angle tables.
+Breakanoid uses Arkanoid movement and angles with two speeds. Every
+serve starts slow (4). The first blue or orange hit or the 30th paddle
+return, whichever comes first, switches the ball to fast (7) until loss.
+Green and yellow hits leave speed unchanged. The next movement update
+copies C462 into the ball's speed byte C43F.
+
+Classic adds 2 to the ball's speed at 10CA for angles 6 through 10
+modulo 16. Breakanoid enters MoveProgressive at 23A4 and FixedSpeed
+at 41E2, preserving the stack frame and resuming at 10E6. This keeps
+the native rebound angles without the extra speed on shallow shots.
+
+ContactSpeed sets Boost on a blue or orange hit even if the ball is
+already fast. On the next return AdvanceCounter then raises the wall
+counter to at least 28. The fallback on return 30 leaves Boost clear
+and follows the normal wall schedule. A new serve clears both the latch
+and return count.
+
 The first ceiling reflection moves each paddle anchor inward four pixels.
 The two 16-pixel sprites overlap by eight pixels in the center, leaving
 both end caps visible. The 24-pixel contact range still reaches all six
@@ -96,6 +110,32 @@ levels. After the native map copy, RestoreGrid uses the round index
 and StageRuns or LastRuns to clear only those cells in RAM. Every
 variation build verifies the resulting 33 maps against the original
 assembly build.
+
+## Background transitions
+
+ScoreScene reads the active player's packed BCD score at C4D7 or C4DB.
+The display is in tens, so the 10,000 digit is the high nibble of the
+second byte. Add twice the 100,000 digit and take the result modulo four.
+The next digit contributes a multiple of four. Round ED72 stays unchanged.
+DrawScene uses the resulting descriptor at 5629 directly on each serve,
+including after a lost ball or player change during a transition.
+
+After ball and brick contact handling, the call at 0997 checks the wall
+offset C70B against C6A9. A changed offset defers the next dissolve step
+so the column copy has the frame to itself. Classic goes straight to
+the usual paddle update at 0B34.
+
+C6A7 holds the background index. C6A8 counts down from 64. For the first
+32 ticks, C6B0-C6C9 supply black tiles 1C2 through 1C5. At the midpoint,
+LoadScene replaces them with the target pattern's 26 column bases and
+palette. The following 32 ticks reveal it. The erasure and incoming row
+paths use the same pattern or black during each half.
+
+The staggered offsets at Scatter advance by seven rows modulo 32 using
+C6AA. Each column visits every logical row once per half. The upper
+25 rows follow the moving wall. The four bottom rows stay fixed. FadeTile
+skips the bricks and life icons and preserves the shadow state when
+changing the palette. The dial, ball, HUD and frame scheduler run as usual.
 
 ## Independent rankings
 

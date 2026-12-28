@@ -69,7 +69,7 @@ def build(tree, local):
         check(baseline['source']==digest((original.parent.parent/'asm/program.asm').read_bytes()),
               'baseline source changed')
         ref = original.read_bytes()
-        pages = (0,1,2,3,4,5,7,9,11)
+        pages = (0,1,2,3,4,5,6,7,8,9,11)
         trial = assemble(dict.fromkeys(pages,0))
         for page in pages:
             region = slice(page*4096,(page+1)*4096)
@@ -123,4 +123,3 @@ def build(tree, local):
 
 if __name__=='__main__':
     build(sys.argv[1],'--source-only' not in sys.argv)
-

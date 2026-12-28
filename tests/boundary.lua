@@ -14,10 +14,10 @@ emu.register_frame_done(function()
  if f==1501 then
   w(0xc4a5,228) w(0xc446,228) w(0xc4a6,124) w(0xc447,124)
   w(0xc440,12) w(0xc443,0) w(0xc448,0)
-  w(0xc707,1) w(0xc705,1) w(0xc462,9)
+  w(0xc707,1) w(0xc705,1) w(0xc462,7)
  end
  if f==1510 then
-  assert(u(0xc704)==28 and u(0xc708)==1,"first boost")
+  assert(u(0xc462)==7 and u(0xc704)==28 and u(0xc708)==1,"first boost")
   w(0xc710+78,29) w(0xc710+90,29) w(0xed83,u(0xed83)+2)
   w(0xc4a5,248) w(0xc446,248) w(0xc440,12)
  end
