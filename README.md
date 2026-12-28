@@ -1,7 +1,7 @@
 # Breakanoid
 
-A two-mode Z80 program for Arkanoid World, older. Both choices run inside
-the same machine with the stock MCU, graphics, sound and controls.
+A three-mode Z80 program for Arkanoid World, older. All three run inside
+the same machine with the stock MCU, sound and controls.
 
 ## Play
 
@@ -13,25 +13,57 @@ You can also run the PowerShell script with the same options.
 ```
 
 Wait for the hardware check and insert a credit (5 by default). Turn the
-dial or move the mouse left for **Arkanoid**, right for **Breakanoid**.
+dial or move the mouse right to step from **Arkanoid** to **Breakanoid**
+to **Speed Mode**. Turn left to go back. A yellow box marks your choice.
 Press 1 to start, or 2 with two credits for alternating players. Use the
-normal fire button to serve. Escape exits WolfMAME.
+normal fire button to serve. Both players use the selected mode.
+Escape exits WolfMAME.
 
-Both program chips differ from the stock manifest. Expect two checksum
-warnings from MAME. The machine's internal checks still run. To launch the
+The local build assembles six white sprite pairs from the supplied font
+and adds eight menu border tiles.
+Expect checksum warnings from MAME for IC17, IC16 and the IC64 graphics
+chip. The machine's internal checks still run. To launch the
 unmodified source-built game use `./Start-Mame.ps1 -Tree originals`.
 
-Breakanoid opens with four rows of blue bricks, four empty rows, then
+## Speed Mode
+
+Play the original 33 rounds with **TOTAL** for the run and **LAP** for
+the current round. Both clocks are separate for each player. Timing
+starts on launch, including an automatic serve. The clock pauses between
+rounds and lives, and while the other player plays. A catch during a rally
+keeps the clocks running. Losing a life preserves the current lap.
+
+Each round contributes at most **10:00.00**. At the cap you can keep
+playing. Both clocks hold until you clear the round. The next round
+starts at zero on the lap clock and keeps your running total.
+
+Each round clear gives one extra life for the next round. Drops repeat
+**Extend, Catch (sticky), Disruption (triple ball)**. Each player has a
+separate drop sequence. Missing a pill still advances the sequence.
+There are no score-based extra lives and **no continues**, regardless of
+the cabinet setting.
+
+After the last life, each unfinished round counts as ten minutes. This
+replaces the partial time for the current round. If you lose on round 31,
+your final time is the first 30 rounds plus 30 minutes. Clearing round 33
+earns **ALL** with no penalty.
+
+## Breakanoid
+
+Breakanoid goes straight to **GET READY** on the playfield. In a two-player
+game the active player number appears underneath.
+
+The opening wall has four rows of blue bricks, four empty rows, then
 four rows of green. Each new band has four rows and the same four-row
 gap. Bricks descend to within one empty row of the paddle. A brick takes
 one hit and changes color and value as it moves down.
 
-| Rows from the top | Color | Points |
-| --- | --- | ---: |
-| 1-4 | Blue | 70 |
-| 5-8 | Orange | 50 |
-| 9-12 | Green | 30 |
-| 13-25 | Yellow | 10 |
+| Rows from the top | Color | Full Vaus | Small Vaus |
+| --- | --- | ---: | ---: |
+| 1-4 | Blue | 70 | 90 |
+| 5-8 | Orange | 50 | 70 |
+| 9-12 | Green | 30 | 50 |
+| 13-25 | Yellow | 10 | 30 |
 
 The wall advances on a successful paddle return. Its first moves come at
 returns 8, 12 and 16. From 20 it moves every other return, then every
@@ -43,9 +75,12 @@ miss both colors, the 30th paddle return switches the ball to fast while
 keeping the usual wall schedule. Green and yellow only award points.
 
 Hit the ceiling and the Vaus shrinks from 32 to 24 pixels for the rest of that
-ball. The E pickup sound sweeps downward as the Vaus shrinks. All six
-rebound angles remain available. Three lives per player, no power-ups, metal bricks, enemies, extra
-lives or continues.
+ball. The E pickup sound sweeps downward as the Vaus shrinks. **BONUS +20**
+appears opposite the lives and every brick pays 20 extra points until you
+lose the ball. All six rebound angles remain available.
+
+Three lives per player, no power-ups, metal bricks, enemies, extra lives
+or continues.
 
 Every 10,000 points, the background dissolves through black while play
 continues. The four Arkanoid patterns cycle from blue to green, blue maze,
@@ -54,13 +89,14 @@ own score on every serve.
 
 ## High scores
 
-Arkanoid and Breakanoid have separate top-five tables. The high score at
-the top of the screen follows the dial selection. Each qualifying player
-enters initials with the dial and fire button. The attract cycle shows
-Arkanoid's table followed by Breakanoid's.
+Each mode has its own top five. The best score or time follows the dial
+selection. Qualifying players enter initials with the dial and fire button.
+The attract cycle shows all three tables.
 
-Arkanoid starts with the factory scores. Breakanoid starts empty. Both
-tables stay in RAM until the machine resets or the emulator exits.
+Arkanoid starts with the factory scores. Breakanoid starts at **10,000**
+and omits rounds. Speed Mode starts empty and ranks the lowest total
+time first in **mmm:ss.cc**, with the round reached or **ALL**.
+Records stay in RAM until the machine resets or the emulator exits.
 
 ## Rebuild
 
@@ -86,6 +122,7 @@ For reproducible analysis use `./tools/Initialize-Ghidra.ps1 -Tree originals`
 and `./tools/Initialize-Ghidra.ps1 -Tree breakanoid`. These replace the
 imported program. Preserve any manual work in the scripts beforehand.
 
+- [Speed Mode implementation](docs/SPEED_MODE.md)
 - [Progressive rule evidence and adaptation](docs/PROGRESSIVE.md)
 - [Tests and remaining risks](docs/VALIDATION.md)
 - [Hardware map](src/originals/HARDWARE_MAP.md)

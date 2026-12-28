@@ -14,7 +14,7 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f>=1450 and not finished then
+ if f>=994 and not finished then
   assert(u(0xed71)<=3 and (u(0xc4c1)&0x21)==0,"DIP or life count")
   lives[u(0xed71)]=true
   if u(0xc700)==0 then
@@ -29,7 +29,7 @@ emu.register_frame_done(function()
   if t==0 or t==6 then sys["Coin 1"]:set_value(t==0 and 1 or 0) end
   if t==50 then dial:set_value(64) end
   if t==60 then assert(u(0xc701)==1) dial:set_value(32) end
-  if t==90 then assert(u(0xc701)==0 and u(0xe69d)==62) end
+  if t==90 then assert(u(0xc701)==0 and u(0xe6dd)==0x73) end
   if t==100 or t==106 then sys["1 Player Start"]:set_value(t==100 and 1 or 0) end
   if t==770 then
    assert(u(0xc700)==0 and u(0xed71)==5 and u(0xedbf)==7 and u(0xed83)==78)

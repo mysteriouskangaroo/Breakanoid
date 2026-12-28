@@ -10,7 +10,7 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f<=1480 then return end
+ if f<=1024 then return end
  local y,x=u(0xc4a5),u(0xc4a6)
  if y>0 and y<232 then
   local delta=x-(u(0xc43a)+u(0xc43b))/2-8

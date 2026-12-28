@@ -20,8 +20,8 @@ if __name__ == '__main__':
     check(build['mame']=='smoke passed' and build['archive']==archive, 'rebuild before testing')
     check(build['source']==digest((root/'asm/program.asm').read_bytes()), 'stale source')
     cases = [('smoke',36),('lives',100),('roof',85),('field',100),('doubles',70),('boundary',50),
-             ('speed',36),('wide',100),('angles',32),('sweep',32),('shrink',32),('ranks',225),
-             ('fade',98),('colors',90)]
+             ('bonus',40),('speed',36),('wide',100),('angles',32),('sweep',32),('shrink',32),('ranks',225),
+             ('fade',98),('colors',90),('race',55),('relay',55),('times',82),('finish',70),('lap',43)]
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(test,cases))
     report.write_text(json.dumps(dict(status='passed',archive=archive,cases=results),indent=2)+'\n')

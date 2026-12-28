@@ -1,4 +1,4 @@
--- Trigger ten score milestones via native brick hits while following the ball.
+-- Trigger twenty score milestones via native brick hits while following the ball.
 local m=manager.machine
 local mem=m.devices[":maincpu"].spaces["program"]
 local sys=m.ioport.ports[":SYSTEM"].fields
@@ -26,8 +26,9 @@ local function checkTiles(scene,left)
    elseif tile>=0xc2 and tile<=0xcf then
     black=black+1
    else
-    local expected=column+(y+(y<25 and u(0xc70b) or 0))%4
+    local expected=column+(y+u(0xc70b))%4
     assert(tile==expected and (attr==color or attr==color-0xb8),"pattern "..x..","..y.." frame "..f)
+    if y>=26 then assert(attr==(x==0 and color-0xb8 or color),"floor lighting "..x..","..y.." frame "..f) end
     assert(left~=32,"incomplete blackout")
    end
   end
@@ -48,12 +49,12 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f==1490 then
+ if f==1034 then
   assert(u(0xc6a7)==0 and u(0xc6a8)==0)
   checkTiles(0,0)
   arm(1)
  end
- if f>1490 then
+ if f>1034 then
   local y,x=u(0xc4a5),u(0xc4a6)
   if y>0 and y<232 then
    local delta=x-(u(0xc43a)+u(0xc43b))/2-4
@@ -64,6 +65,7 @@ emu.register_frame_done(function()
   if u(0xc708)~=phase then
    assert(left==prev,"fade tick during wall move")
    phase=u(0xc708)
+   checkTiles(scene,left)
    if left>0 then shifts=shifts+1 end
   elseif prev>0 then
    assert(left==prev-1,"missed fade tick")

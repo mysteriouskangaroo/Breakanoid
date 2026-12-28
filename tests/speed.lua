@@ -12,9 +12,9 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f<1501 then return end
- if (f-1501)%4~=0 then return end
- local n=(f-1501)//4
+ if f<1045 then return end
+ if (f-1045)%4~=0 then return end
+ local n=(f-1045)//4
  local count=n==33 and 128 or n
  local speed=n>=30 and 7 or 4
  assert(u(0xc704)==count and u(0xc705)==0,"unexpected return or boost "..n.." actual "..u(0xc704).." y "..u(0xc4a5))

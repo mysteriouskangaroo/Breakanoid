@@ -12,17 +12,17 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f==1501 then
+ if f==1045 then
   for i=0,51 do w(0xed8b+i,0) end
   w(0xed83,53)
   w(0xc4a5,33) w(0xc446,33)
  end
- if f==1507 then
+ if f==1051 then
   assert(u(0xc706)==1 and u(0xc43a)-u(0xc43b)==8)
   m.video:snapshot()
  end
  -- Ball center relative to the left contact limit. Include two misses.
- local pos=f-1510
+ local pos=f-1054
  if pos>0 and pos<=26 then
   local d=pos-1
   local angle=d==0 and 12 or d<=2 and 26 or d<=7 and 27 or d<=11 and 30

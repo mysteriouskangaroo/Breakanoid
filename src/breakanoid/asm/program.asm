@@ -1,4 +1,13 @@
-; Separate game mode. All original tasks, IM1, MCU protocol and ROM tests remain.
+; Three modes. All original tasks, IM1, MCU protocol and ROM tests remain.
+; Race is separate from Mode, the progressive rules flag. The timers
+; store big-endian minute*64+second, centiseconds, fractional carry
+; in units of 1/625 centisecond, and the player's next pill index.
+Race        equ $c6ca
+Timing      equ $c6cb
+Clock1      equ $c6cc
+Clock2      equ $c6d2
+TimeRows    equ $c6d8       ; five parked records through C6FA
+DialDelay   equ $c6fb
 Texture     equ $c70b
 Blue        equ 21
 Orange      equ 5
@@ -6,13 +15,19 @@ Green       equ 13
 Yellow      equ 29
 SlowSpeed   equ 4
 FastSpeed   equ 7
-ScoreBank   equ $c680       ; owner of EF79-EF9B and C4DF-C4E1
+ScoreBank   equ $c680       ; EF79 owner. Only score modes swap C4DF-C4E1.
 OtherRanks  equ $c681       ; five 7-byte records then 3 HUD bytes through C6A6
 Scene       equ $c6a7
 FadeLeft    equ $c6a8
 LastScroll  equ $c6a9
 Seed        equ $c6aa
 ColumnBase  equ $c6b0       ; 26 top tile IDs through C6C9
+; Speed Mode uses the inactive progressive background workspace.
+; Each player has five lap bytes then five bytes saved at round start.
+Lap1        equ ColumnBase
+Lap2        equ Lap1+10
+LapDisplay  equ $e2c2       ; x=144, second line
+TotalDisplay equ $e6c2      ; x=16, second line
 Mode        equ $c700
 Choice      equ $c701
 PrevDial    equ $c702
@@ -219,19 +234,90 @@ YieldTask:
     ld sp,($c421)
     ld hl,($c3de)
     jr $00d1
-    db $ff,$00,$00,$00,$00,$00,$00,$00,$00 ; 0137
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 0140
-    db $00,$00,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$01 ; 0150
-    db $05,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$01,$05,$0a,$00 ; 0160
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$01,$05,$09,$0d,$00,$00,$00 ; 0170
-    db $00,$00,$00,$00,$00,$00,$01,$05,$09,$0d,$11,$00,$00,$00,$00,$00 ; 0180
-    db $00,$00,$00,$01,$05,$09,$0d,$11,$16,$00,$00,$00,$00,$00,$00,$00 ; 0190
-    db $01,$06,$09,$0d,$11,$15,$19,$00,$00,$00,$00,$00,$00,$01,$05,$09 ; 01a0
-    db $0d,$11,$15,$19,$1e,$00,$00,$00,$00,$00,$01,$05,$09,$0e,$11,$15 ; 01b0
-    db $19,$1d,$01,$00,$00,$00,$00,$01,$05,$09,$0d,$11,$15,$19,$1d,$01 ; 01c0
-    db $05,$00,$00,$00,$01,$05,$09,$0e,$11,$16,$19,$1d,$01,$05,$09,$00 ; 01d0
-    db $00,$01,$05,$09,$0d,$11,$15,$19,$1d,$01,$05,$09,$0d,$00,$03,$03 ; 01e0
-    db $03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$12,$00 ; 01f0
+    db $ff
+    assert $ == $0138
+; Timing is armed only by the first released ball. A catch during play
+; leaves it armed. Test all three slots via the stock last-ball detector.
+RaceFrame:
+    call DetectDrain
+    ld a,(Race)
+    or a
+    ret z
+    call PlayState
+    jr z,StopClock
+    ld a,(Timing)
+    or a
+    ret nz
+    ld a,($c448)
+    or a
+    ret nz
+    inc a
+    ld (Timing),a
+    ret
+StopClock:
+    xor a
+    ld (Timing),a
+    ret
+PlayerClock:
+    ld hl,Clock1
+    ld a,($ed6f)
+    bit 1,a
+    ret z
+    ld hl,Clock2
+    ret
+; Award a spare at the single successful transition into the next map.
+RoundLife:
+    ld a,(Race)
+    or a
+    jr z,.round
+    call StopClock
+    call NewLap
+    ld hl,$ed71
+    inc (hl)
+.round:
+    ld a,($ed72)
+    ret
+SelectRules:
+    ld a,(Choice)
+    cp 2
+    ret nz
+    xor a
+    ret
+EndSession:
+    ld a,(Race)
+    or a
+    call nz,CleanHUD
+    xor a
+    ld (Race),a
+    ld (Timing),a
+    jp $95bf
+LifePolicy:
+    ld a,(Race)
+    or a
+    ret nz
+    jp CheckBonus
+ContinueGate:
+    ld a,(Race)
+    or a
+    ret nz
+    jp ContinuePolicy
+PlayerLap:
+    ld hl,Lap1
+    ld a,($ed6f)
+    bit 1,a
+    ret z
+    ld hl,Lap2
+    ret
+    assert $ <= $01be
+    if $ < $01be
+        defs $01be-$,0
+    endif
+; Round 2 in the native tile order. ExpandGrid decodes the copy spans.
+Packed02:
+    db $00,$99,$01,$01,$8d,$0d,$05,$8d,$0d,$0a,$8c,$1a,$09,$0d,$8d,$0d
+    db $11,$8d,$0d,$16,$88,$4e,$06,$83,$1a,$15,$19,$88,$4e,$85,$0d,$1e
+    db $88,$41,$0e,$83,$1a,$1d,$01,$88,$4e,$85,$0d,$05,$88,$1a,$16,$84
+    db $0d,$09,$8a,$1a,$85,$70,$03,$8b,$01,$12,$00,$a6,$01,$7f
     assert $ == $01fc
 ; A selects the live bank. The original HUD, comparison, initials entry
 ; and two-player paths always use the native addresses. Exchanges happen
@@ -433,19 +519,62 @@ ServeSpeed:
     endif
     dw SUM0
     assert $ == $04fc
-    db $00,$00,$00,$00 ; 04fc
-    db $05,$09,$0d,$03,$15,$00,$1e,$01,$06,$09,$0d,$00,$00,$09,$0d,$03 ; 0500
-    db $15,$19,$00,$01,$05,$0a,$0d,$03,$00,$00,$0d,$03,$16,$19,$1d,$00 ; 0510
-    db $05,$09,$0d,$03,$16,$00,$00,$03,$15,$19,$1d,$01,$00,$09,$0d,$03 ; 0520
-    db $15,$19,$00,$00,$15,$19,$1d,$01,$05,$00,$0d,$03,$15,$19,$1d,$00 ; 0530
-    db $00,$19,$1d,$01,$05,$09,$00,$03,$15,$19,$1d,$01,$00,$00,$1e,$01 ; 0540
-    db $05,$09,$0d,$00,$15,$1a,$1d,$01,$05,$00,$00,$01,$05,$09,$0d,$03 ; 0550
-    db $00,$19,$1d,$01,$05,$0a,$00,$00,$05,$09,$0e,$03,$15,$00,$1d,$01 ; 0560
-    db $05,$09,$0d,$00,$00,$09,$0d,$03,$16,$19,$00,$01,$05,$09,$0d,$03 ; 0570
-    db $00,$00,$0d,$03,$15,$19,$1d,$00,$05,$09,$0d,$03,$15,$00,$00,$03 ; 0580
-    db $15,$19,$1d,$02,$00,$0a,$0e,$03,$15,$19,$00,$00,$15,$19,$1d,$01 ; 0590
-    db $05,$00,$0d,$03,$15,$19,$1d,$00,$00,$19,$1d,$01,$05,$09,$00,$03 ; 05a0
-    db $15,$19,$1d,$02,$00 ; 05b0
+; The original eligibility and in-flight checks precede 598C. Reserve
+; the next pill here, moving the cursor only on actual emission at 52AC.
+ChoosePill:
+    push hl
+    ld hl,Race
+    bit 0,(hl)
+    jr z,.store
+    call PlayerClock
+    ld a,l
+    add a,5
+    ld l,a
+    ld a,(hl)
+    ld hl,PillOrder
+    call $2050
+    ld a,(hl)
+.store:
+    pop hl
+    ld ($c658),a
+    ret
+PillOrder:
+    db 2,3,6
+EmitPill:
+    ld ($c658),a
+    push af
+    ld a,(Race)
+    or a
+    jr z,.done
+    push hl
+    call PlayerClock
+    ld a,l
+    add a,5
+    ld l,a
+    inc (hl)
+    ld a,(hl)
+    cp 3
+    jr c,.keep
+    ld (hl),0
+.keep:
+    pop hl
+.done:
+    pop af
+    ret
+    assert $ <= $054f
+    if $ < $054f
+        defs $054f-$,0
+    endif
+; Round 4 in the native tile order. ExpandGrid decodes the copy spans.
+Packed04:
+    db $00,$b4,$01,$05,$09,$0d,$03,$15,$00,$1e,$01,$06,$09,$0d,$00,$00
+    db $84,$0c,$19,$00,$01,$05,$0a,$0d,$03,$00,$00,$0d,$03,$16,$19,$1d
+    db $85,$20,$16,$00,$00,$83,$18,$1d,$01,$87,$20,$00,$84,$0c,$05,$00
+    db $0d,$84,$14,$00,$00,$84,$0c,$09,$87,$20,$83,$48,$05,$83,$48,$15
+    db $1a,$84,$20,$00,$01,$84,$5c,$85,$20,$0a,$84,$68,$0e,$83,$68,$83
+    db $38,$85,$68,$84,$5c,$87,$20,$86,$48,$86,$88,$86,$68,$02,$00,$0a
+    db $0e,$97,$68,$87,$20,$7f
+    assert $ == $05b5
 
 ; Verify page 2 before setting up the current board.
 ServeTask:
@@ -538,7 +667,7 @@ PaintBoard:
     call $21d0
     ld a,$0b
     call $67ae
-    call $280e
+    call RoundPrompt
     ld b,$1e
     ld h,$d0
     ld l,$0c
@@ -555,7 +684,7 @@ PaintBoard:
     ld ($d018),a
     rst $20    ; yield one frame
     djnz $0689
-    call $2862
+    call PlayerPrompt
     ld b,$32
     ld h,$d0
     ld l,$0c
@@ -882,7 +1011,7 @@ ChooseSpeed:
     ld ($c46c),a
     assert $ == $0997
     call FadeFrame
-    call DetectDrain
+    call RaceFrame
     call UpdatePaddle
     rst $20    ; yield one frame
     jp BallFrame
@@ -1217,21 +1346,110 @@ UpdatePaddle:
     db $f0,$f8,$f0,$00,$f0,$08,$00,$f8,$00,$00,$00,$08,$09,$e8,$f8,$e8 ; 0fb0
     db $00,$e8,$08,$f8,$f8,$f8,$00,$f8,$08,$08,$f8,$08,$00,$08,$08,$08 ; 0fc0
     db $e8,$f8,$e8,$00,$e8,$08,$f8,$f8,$f8,$08,$08,$f8,$08,$00,$08,$08 ; 0fd0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 0fe0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1e,$00,$00 ; 0ff0
-    db $00,$00,$00,$1e,$00,$00,$00,$00,$00,$00,$1e,$00,$00,$00,$00,$00 ; 1000
-    db $1e,$00,$00,$00,$00,$00,$00,$00,$1e,$00,$00,$00,$1e,$00,$00,$00 ; 1010
-    db $00,$00,$00,$00,$00,$1e,$00,$00,$00,$1e,$00,$00,$00,$00,$00,$00 ; 1020
-    db $00,$03,$03,$03,$03,$03,$03,$03,$00,$00,$00,$00,$00,$00,$03,$03 ; 1030
-    db $03,$03,$03,$03,$03,$00,$00,$00,$00,$00,$03,$03,$12,$03,$03,$03 ; 1040
-    db $12,$03,$03,$00,$00,$00,$00,$03,$03,$12,$03,$03,$03,$12,$03,$03 ; 1050
-    db $00,$00,$00,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$00,$00 ; 1060
-    db $03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$00,$00,$03,$03,$03 ; 1070
-    db $03,$03,$03,$03,$03,$03,$03,$03,$00,$00,$03,$00,$03,$03,$03,$03 ; 1080
-    db $03,$03,$03,$00,$03,$00,$00,$03,$00,$03,$00,$00,$00,$00,$00,$03 ; 1090
-    db $00,$03,$00,$00,$03,$00,$03,$00,$00,$00,$00,$00,$03,$00,$03,$00 ; 10a0
-    db $00,$00,$00,$00,$03,$03,$00,$03,$03,$00,$00,$00,$00,$00,$00,$00 ; 10b0
-    db $00,$03,$03,$00,$03,$03,$00,$00,$00,$00
+
+    assert $ == $0fe0
+MapDirectory:
+    dw 0,Packed02,0,Packed04,Packed05,Packed06,Packed07,0
+    dw 0,Packed10,Packed11,0,0,Packed14,0,0
+    dw 0,0,0,0,0,Packed22,Packed23,Packed24
+    dw 0,0,0,0,0,0,Packed31,0
+    dw 0
+; Zero directory entries retain the native MCU source pointer. Packed
+; boards expand into ED88's grid before the stock 971C silver conversion.
+; 00-1E and FF are literal cells. 83-FE copy 3-126 cells from the given
+; backward distance. Forward LDIR supports repeated rows and single cells.
+ExpandGrid:
+    ld de,($ed88)
+    push hl
+    ld hl,MapDirectory
+    ld a,($ed72)
+    add a,a
+    call $2050
+    ld a,(hl)
+    inc hl
+    ld h,(hl)
+    ld l,a
+    or h
+    jr nz,.packed
+    pop hl
+    ret
+.packed:
+    pop bc
+    push de
+.next:
+    ld a,(hl)
+    inc hl
+    cp $7f
+    jr z,.done
+    jr c,.store
+    inc a
+    jr z,.metal
+    dec a
+    and $7f
+    ld c,a
+    ld b,0
+    ld a,e
+    sub (hl)
+    inc hl
+    push hl
+    ld l,a
+    ld a,d
+    sbc a,0
+    ld h,a
+    ldir
+    pop hl
+    jr .next
+.metal:
+    dec a
+.store:
+    ld (de),a
+    inc de
+    jr .next
+.done:
+    pop hl
+    ld d,h
+    ld e,l
+    ret
+ResetClocks:
+    xor a
+    ld hl,Lap1
+    ld de,Lap1+1
+    ld bc,TimeRows-Lap1-1
+    ld (hl),a
+    ldir
+    ld a,(Choice)
+    cp 2
+    jr nz,.clear
+    ld a,1
+    ld (Race),a
+    call CleanHUD
+.clear:
+    jp $2715
+; Clear the active lap only on a round change. Save the total,
+; including its fractional carry, immediately after the lap bytes.
+NewLap:
+    call PlayerLap
+    ld b,5
+.zero:
+    ld (hl),0
+    inc hl
+    djnz .zero
+    ex de,hl
+    call PlayerClock
+    ld bc,5
+    ldir
+    ret
+    assert $ <= $109a
+    if $ < $109a
+        defs $109a-$,0
+    endif
+; Round 5 in the native tile order. ExpandGrid decodes the copy spans.
+Packed05:
+    db $00,$9c,$01,$1e,$86,$06,$8d,$0d,$88,$1b,$85,$1f,$93,$0d,$03,$86
+    db $01,$8d,$0d,$87,$19,$12,$03,$85,$04,$90,$0d,$03,$8a,$01,$9d,$0d
+    db $89,$5b,$85,$0d,$86,$62,$8f,$0d,$88,$6a,$00,$85,$81,$8e,$0d,$7f
+    assert $ == $10ca
+
     push hl
     ld a,(ix+$03)
     and $0f
@@ -1704,18 +1922,105 @@ ShrinkPaddle:
     endif
     dw SUM1
     assert $ == $1506
-    db $00,$00,$15,$00,$11,$00,$0d,$00,$09,$00 ; 1506
-    db $0d,$00,$11,$00,$15,$16,$00,$12,$00,$0e,$00,$0a,$00,$0e,$00,$12 ; 1510
-    db $00,$16,$15,$00,$11,$00,$0d,$00,$09,$00,$0d,$00,$11,$00,$15,$15 ; 1520
-    db $00,$11,$00,$0d,$00,$09,$00,$0d,$00,$11,$00,$15,$15,$00,$11,$00 ; 1530
-    db $0d,$00,$09,$00,$0d,$00,$11,$00,$15,$16,$00,$ff,$06,$ff,$06,$ff ; 1540
-    db $06,$ff,$06,$ff,$00,$16,$15,$00,$11,$00,$0d,$00,$0a,$00,$0d,$00 ; 1550
-    db $12,$00,$15,$15,$00,$11,$00,$0d,$00,$09,$00,$0d,$00,$11,$00,$16 ; 1560
-    db $15,$00,$11,$00,$0d,$00,$09,$00,$0d,$00,$11,$00,$15,$15,$00,$11 ; 1570
-    db $00,$0d,$00,$09,$00,$0d,$00,$11,$00,$15,$06,$00,$06,$00,$ff,$00 ; 1580
-    db $06,$00,$ff,$00,$06,$00,$06,$15,$00,$11,$00,$0d,$00,$09,$00,$0d ; 1590
-    db $00,$11,$00,$15,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 15a0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 15b0
+; One exact video frame is 384*264/6000000 seconds or 1056/625
+; centiseconds. Keep the fractional remainder through deaths and rounds.
+TickClock:
+    ; HL selects either lap or total, returned unchanged.
+    push hl
+    inc hl
+    inc hl
+    inc hl
+    ld e,(hl)
+    inc hl
+    ld d,(hl)
+    ex de,hl
+    ld bc,431
+    add hl,bc
+    ld bc,625
+    or a
+    sbc hl,bc
+    ld a,2
+    jr nc,.save
+    add hl,bc
+    dec a
+.save:
+    ex de,hl
+    ld (hl),d
+    dec hl
+    ld (hl),e
+    dec hl
+    add a,(hl)
+    cp 100
+    jr c,.store
+    sub 100
+    ld (hl),a
+    dec hl
+    inc (hl)
+    ld a,(hl)
+    and 63
+    cp 60
+    jr nz,.end
+    ld a,(hl)
+    add a,4
+    ld (hl),a
+    dec hl
+    jr nc,.limit
+    inc (hl)
+.limit:
+    call LimitTime
+    jr .end
+.store:
+    ld (hl),a
+.end:
+    pop hl
+    ret
+LimitTime:
+    ld a,(hl)
+    cp 250
+    ret c
+    ld (hl),249
+    inc hl
+    ld (hl),251
+    inc hl
+    ld (hl),99
+    dec hl
+    dec hl
+    ret
+; Rebase to the previous round's exact finish before charging a
+; full ten minutes. This also discards any overshoot on the cap frame.
+RestoreStart:
+    call PlayerClock
+    push hl
+    ex de,hl
+    call PlayerLap
+    ld bc,5
+    add hl,bc
+    ldir
+    pop hl
+    ret
+; HL points at packed minutes*64 + seconds. Ten minutes = $0280.
+AddTen:
+    inc hl
+    ld a,(hl)
+    add a,$80
+    ld (hl),a
+    dec hl
+    ld a,(hl)
+    adc a,2
+    ld (hl),a
+    ret
+    assert $ <= $157d
+    if $ < $157d
+        defs $157d-$,0
+    endif
+; Round 6 in the native tile order. ExpandGrid decodes the copy spans.
+Packed06:
+    db $00,$b3,$01,$15,$00,$11,$00,$0d,$00,$09,$00,$0d,$83,$08,$15,$16
+    db $00,$12,$00,$0e,$00,$0a,$00,$0e,$83,$08,$16,$8d,$1a,$8d,$27,$8f
+    db $34,$ff,$06,$87,$02,$88,$34,$0a,$83,$52,$12,$8d,$34,$9c,$4e,$06
+    db $00,$06,$00,$ff,$87,$04,$06,$8d,$8f,$9a,$d0,$7f
+    defs 5,$ff
+    assert $ == $15be
 
 ; MCU dial exchange, sprite transfer and AY inputs.
 SampleControls:
@@ -1859,18 +2164,68 @@ ReturnPolicy:
         defs $16f3-$,0
     endif
     assert $ == $16f3
-    db $00,$00,$00,$1d,$1d,$19,$00,$00,$00,$00,$00,$00,$00 ; 16f3
-    db $00,$00,$1d,$1d,$19,$19,$15,$00,$00,$00,$00,$00,$00,$00,$1d,$1d ; 1700
-    db $19,$19,$15,$15,$11,$00,$00,$00,$00,$00,$00,$1d,$19,$19,$15,$15 ; 1710
-    db $11,$11,$00,$00,$00,$00,$00,$1d,$19,$1a,$15,$16,$11,$12,$0d,$0d ; 1720
-    db $00,$00,$00,$00,$19,$19,$15,$15,$11,$11,$0d,$0d,$09,$00,$00,$00 ; 1730
-    db $00,$19,$15,$15,$11,$12,$0d,$0d,$09,$09,$00,$00,$00,$00,$15,$15 ; 1740
-    db $11,$11,$0d,$0d,$09,$09,$05,$00,$00,$00,$00,$15,$11,$11,$0d,$0e ; 1750
-    db $09,$09,$05,$05,$00,$00,$00,$00,$11,$11,$0e,$0d,$0a,$09,$06,$05 ; 1760
-    db $01,$00,$00,$00,$00,$00,$0d,$0d,$09,$09,$05,$05,$01,$00,$00,$00 ; 1770
-    db $00,$00,$00,$0d,$09,$09,$05,$05,$01,$01,$00,$00,$00,$00,$00,$00 ; 1780
-    db $00,$09,$05,$05,$01,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00,$05 ; 1790
-    db $01,$01,$00,$00,$00,$00,$00 ; 17a0
+; ScoreBank 2 exchanges just the five records with a parked table.
+; The ordinary two-bank exchange still owns the score HUD bytes.
+SelectBanks:
+    ld hl,ScoreBank
+    cp (hl)
+    ret z
+    push af
+    ld a,(hl)
+    cp 2
+    jr nz,.choose
+    xor a
+    ld (hl),a
+    call SwapTimes
+    call CleanHUD
+.choose:
+    pop af
+    cp 2
+    jp nz,SelectScores
+    xor a
+    call SelectScores
+    call SwapTimes
+    ld a,2
+    ld (ScoreBank),a
+    jp CleanHUD
+SwapTimes:
+    ld de,TimeRows
+    ld hl,$ef79
+    ld b,35
+    jp SelectScores.swap
+CleanHUD:
+    ld hl,$e080
+    ld de,64
+    ld b,28
+.clear:
+    ld (hl),0
+    inc hl
+    ld (hl),32
+    inc hl
+    ld (hl),0
+    inc hl
+    ld (hl),32
+    dec hl
+    dec hl
+    dec hl
+    add hl,de
+    djnz .clear
+    ld a,1
+    ld ($c4d5),a
+    ret
+    assert $ <= $1752
+    if $ < $1752
+        defs $1752-$,0
+    endif
+; Round 7 in the native tile order. ExpandGrid decodes the copy spans.
+Packed07:
+    db $00,$b8,$01,$1d,$1d,$19,$8c,$0c,$19,$15,$8c,$0c,$15,$11,$86,$58
+    db $86,$0c,$11,$87,$0c,$1a,$15,$16,$11,$12,$0d,$0d,$84,$73,$86,$18
+    db $0d,$0d,$09,$84,$80,$83,$30,$84,$18,$09,$85,$0d,$87,$18,$09,$05
+    db $84,$9a,$84,$24,$0e,$83,$0c,$85,$0d,$11,$11,$0e,$0d,$0a,$09,$06
+    db $05,$01,$85,$b4,$85,$24,$87,$0c,$00,$86,$0c,$01,$87,$cd,$85,$0c
+    db $89,$d9,$88,$18,$7f
+    assert $ == $17a7
 
 ; Test RAM before resetting the MCU.
 PowerOn:
@@ -2078,7 +2433,7 @@ ProgressCaption:
 MenuScores:
     ld a,(Choice)
     push af
-    call SelectScores
+    call SelectBanks
     pop af
     ret
     assert $ <= $1f78
@@ -2287,13 +2642,13 @@ ContinuePolicy:
 ClearMode:
     xor a
     ld (Mode),a
-    jp $95bf
+    jp EndSession
 ChooseLives:
     xor a
     ld ($c4c4),a
     ld (Phase1),a
     ld (Phase2),a
-    ld a,(Choice)
+    call SelectRules
     ld (Mode),a
     or a
     ld a,(hl)
@@ -2321,9 +2676,9 @@ FrameUI:
     ld iy,$c4cc
     inc (iy+$00)
     call $244e
-    call CheckBonus
+    call LifePolicy
     call $24f5
-    call $259f
+    call DisplayHUD
     call $23cc
     ret
     db $3a,$ce,$c4,$a7 ; 23cc
@@ -2538,22 +2893,103 @@ CheckBonus:
     db $d1,$20,$eb,$21,$2c,$e5,$06,$0a,$79,$b2,$77,$23,$73,$cd,$03,$21 ; 2940
     db $13,$10,$f5,$c9,$e0,$37,$30,$38,$80,$38,$d0,$38,$e0,$00,$e8,$00 ; 2950
     db $e8,$00,$f0,$00,$d5,$7a,$1e,$00,$d5,$e5,$c5,$cd,$b9,$bd,$c1,$e1 ; 2960
-    db $d1,$23,$3e,$10,$80,$47,$d1,$14,$1d,$20,$e9,$c9,$00,$ff,$00,$00 ; 2970
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 2980
-    db $00,$00,$00,$00,$00,$00,$00,$ff,$00,$00,$00,$00,$00,$00,$00,$00 ; 2990
-    db $00,$00,$00,$00,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 29a0
-    db $00,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$00 ; 29b0
-    db $00,$00,$00,$00,$16,$00,$00,$00,$00,$00,$00,$ff,$00,$00,$00,$00 ; 29c0
-    db $16,$0a,$16,$00,$00,$00,$00,$00,$ff,$00,$00,$00,$16,$0a,$02,$0a ; 29d0
-    db $16,$00,$00,$00,$00,$ff,$00,$00,$16,$0a,$02,$0a,$02,$0a,$16,$00 ; 29e0
-    db $00,$00,$ff,$00,$16,$0a,$02,$0a,$03,$0a,$02,$0a,$16,$00,$00,$ff ; 29f0
-    db $00,$00,$16,$0a,$02,$0a,$02,$0a,$16,$00,$00,$00,$ff,$00,$00,$00 ; 2a00
-    db $16,$0a,$02,$0a,$16,$00,$00,$00,$00,$ff,$00,$00,$00,$00,$16,$0a ; 2a10
-    db $16,$00,$00,$00,$00,$00,$ff,$00,$00,$00,$00,$00,$16,$00,$00,$00 ; 2a20
-    db $00,$00,$00,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 2a30
-    db $ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$00,$00 ; 2a40
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$ff,$ff,$ff,$ff,$ff ; 2a50
-    db $ff,$ff,$ff,$ff,$ff,$ff,$f3,$cd,$bf,$95,$cd,$d0,$21,$cd,$57,$2d ; 2a60
+    db $d1,$23,$3e,$10,$80,$47,$d1,$14,$1d,$20,$e9,$c9
+    assert $ == $297c
+; Rank descending on the complement of the time so the existing
+; insertion, initials and player-selection code can remain shared.
+; EF9F and EFA3 already contain the native round or ALL sentinel.
+RankResult:
+    ld a,(Race)
+    or a
+    jp z,$a139
+    call StopClock
+    call PlayerClock
+    ld de,$ef9c
+    bit 1,a
+    jr z,.entry
+    ld de,$efa0
+.entry:
+    ld a,($ef9f)
+    inc a
+    jr z,.encode
+    ; Charge every unfinished round exactly once, including the
+    ; active round. ED72 counts completed rounds. Maximum is 330:00.00.
+    push de
+    call RestoreStart
+    pop de
+    ld a,($ed72)
+    ld b,a
+    ld a,33
+    sub b
+    ld b,a
+.penalty:
+    call AddTen
+    djnz .penalty
+.encode:
+    ld b,3
+.invert:
+    ld a,(hl)
+    cpl
+    ld (de),a
+    inc hl
+    inc de
+    djnz .invert
+    jp $a139
+; C4D5 is the stock HUD visibility request. Time spent in attract,
+; name entry and the menu does not tick either player's race clock.
+DisplayHUD:
+    ld a,(ScoreBank)
+    cp 2
+    jp nz,$259f
+    ld a,($c4d5)
+    bit 0,a
+    ret z
+    ld a,(Timing)
+    or a
+    call nz,StepTimer
+    ld a,(Race)
+    or a
+    jr z,.best
+    call PlayerClock
+    push hl
+    ld hl,ClockName
+    bit 1,a
+    jr z,.title
+    ld hl,ClockName2
+.title:
+    ld de,$e640
+    ld c,8
+    call $a40d
+    pop de
+    ld hl,TotalDisplay
+    xor a
+    call ReadTime
+    call PlayerLap
+    ex de,hl
+    ld hl,LapDisplay
+    xor a
+    jp ReadTime
+.best:
+    ld hl,BestTitle
+    ld de,$e500
+    ld c,8
+    call $a40d
+    ld hl,$e4c2
+    ld de,$ef79
+    jp ReadRecord
+    assert $ <= $2a21
+    if $ < $2a21
+        defs $2a21-$,0
+    endif
+; Round 10 in the native tile order. ExpandGrid decodes the copy spans.
+Packed10:
+    db $00,$ff,$00,$98,$01,$ff,$ac,$0d,$16,$8b,$34,$16,$0a,$16,$86,$41
+    db $85,$0c,$02,$86,$0e,$ff,$85,$0c,$87,$0e,$ff,$85,$18,$03,$84,$1c
+    db $8c,$1a,$8c,$34,$8c,$4e,$8c,$68,$ae,$9c,$8b,$01,$7f
+    defs 24,$ff
+    assert $ == $2a66
+    db $f3,$cd,$bf,$95,$cd,$d0,$21,$cd,$57,$2d
+
     db $26,$d0,$2e,$0c,$cb,$76,$28,$fc,$3a,$c7,$c4,$3c,$32,$c7,$c4,$e5 ; 2a70
     db $21,$98,$7e,$cd,$50,$20,$7e,$e1,$32,$18,$d0,$01,$00,$08,$0b,$78 ; 2a80
     db $b1,$20,$fb,$3a,$0c,$d0,$cb,$47,$32,$10,$d0,$20,$d3,$31,$fe,$c7 ; 2a90
@@ -2708,38 +3144,132 @@ InitRanks:
     ld (hl),a
     add hl,de
     djnz .row
-    jp $9ec9
+    jp SeedBest
 
 ; Reuse the credit-aware attract delay for each of the two screens.
 FirstRanks:
     xor a
-    call SelectScores
+    call SelectBanks
     jp $21d0
 NextRanks:
-    ld a,(ScoreBank)
-    xor 1
-    call SelectScores
-    ld a,(ScoreBank)
-    or a
-    jp nz,$3205
-    jp $30f7
+    jp CycleRanks
     assert $ <= $3040
     if $ < $3040
         defs $3040-$,0
     endif
     assert $ == $3040
-    db $00,$00,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$00,$00,$03 ; 3040
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$03,$00,$00,$03,$00,$03,$03 ; 3050
-    db $03,$03,$03,$03,$03,$00,$03,$00,$00,$03,$00,$03,$00,$00,$00,$00 ; 3060
-    db $00,$03,$00,$03,$00,$00,$03,$00,$03,$00,$03,$03,$03,$00,$03,$00 ; 3070
-    db $03,$00,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$00 ; 3080
-    db $03,$00,$03,$00,$03,$03,$03,$00,$03,$00,$03,$00,$00,$03,$00,$03 ; 3090
-    db $00,$00,$00,$00,$00,$03,$00,$03,$00,$00,$03,$00,$03,$03,$03,$03 ; 30a0
-    db $03,$03,$03,$00,$03,$00,$00,$03,$00,$00,$00,$00,$00,$00,$00,$00 ; 30b0
-    db $00,$03,$00,$00,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$00 ; 30c0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 30d0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 30e0
-    db $00,$00,$00,$00,$00,$00,$00,$cd,$d0,$21,$cd,$17,$21,$21,$98,$e6 ; 30f0
+; HL = rotated VRAM address, DE = clock or complemented ranking key.
+ReadRecord:
+    ld a,(de)
+    or a
+    jr z,.empty
+    xor a
+    cpl
+    jr ReadTime
+.empty:
+    ex de,hl
+    ld hl,NoTime
+    ld c,0
+    jp $a40d
+NoTime:
+    db 9,"---:--.--"
+ReadTime:
+    ld b,a
+    ld a,(de)
+    xor b
+    ld c,a
+    inc de
+    ld a,(de)
+    xor b
+    push af
+    inc de
+    ld a,(de)
+    xor b
+    ld b,a
+    pop af
+    ld e,a
+    ld d,b
+    push de
+    ; Save seconds and hundredths while converting minutes.
+    and 63
+    push af
+    ld a,e
+    and $c0
+    ld e,a
+    ld d,c
+    ld b,6
+.shift:
+    srl d
+    rr e
+    djnz .shift
+    ld b,0
+.hundreds:
+    ld a,d
+    or a
+    jr nz,.sub
+    ld a,e
+    cp 100
+    jr c,.minutes
+.sub:
+    ld a,e
+    sub 100
+    ld e,a
+    ld a,d
+    sbc a,0
+    ld d,a
+    inc b
+    jr .hundreds
+.minutes:
+    ; The only time field in this VRAM column is the two-digit lap.
+    ld a,h
+    cp HIGH LapDisplay
+    jr z,.short
+    ld a,b
+    call Digit
+.short:
+    ld a,e
+    call TwoDigits
+    ld a,":"
+    call Punct
+    pop af
+    call TwoDigits
+    ld a,"."
+    call Punct
+    pop de
+    ld a,d
+    jp TwoDigits
+TwoDigits:
+    ld b,0
+.tens:
+    cp 10
+    jr c,.out
+    sub 10
+    inc b
+    jr .tens
+.out:
+    push af
+    ld a,b
+    call Digit
+    pop af
+Digit:
+    add a,"0"
+Punct:
+    ld (hl),0
+    inc hl
+    ld (hl),a
+    jp $2103
+    assert $ <= $30d0
+    if $ < $30d0
+        defs $30d0-$,0
+    endif
+; Round 11 in the native tile order. ExpandGrid decodes the copy spans.
+Packed11:
+    db $00,$b4,$01,$03,$8a,$01,$83,$0d,$89,$43,$84,$0d,$88,$1c,$85,$0d
+    db $87,$1c,$86,$0d,$86,$1c,$87,$0d,$86,$0f,$8e,$1a,$8e,$34,$8e,$4e
+    db $8e,$68,$8d,$82,$a8,$c2,$7f
+    assert $ == $30f7
+    db $cd,$d0,$21,$cd,$17,$21,$21,$98,$e6
+
     db $11,$a9,$5c,$af,$cd,$c3,$32,$e7,$cd,$12,$33,$3e,$01,$32,$d5,$c4 ; 3100
     db $01,$e0,$01,$26,$d0,$2e,$0c,$e7,$cb,$76,$28,$fc,$3a,$c7,$c4,$3c ; 3110
     db $32,$c7,$c4,$e5,$21,$98,$7e,$cd,$50,$20,$7e,$e1,$32,$18,$d0,$cd ; 3120
@@ -2779,8 +3309,14 @@ NextRanks:
     db $4f,$49,$4e,$af,$32,$fa,$c4,$21,$00,$90,$01,$00,$10,$3a,$fa,$c4 ; 32c0
     db $86,$32,$fa,$c4,$23,$0b,$78,$b1,$20,$f3,$3a,$fa,$c4,$21,$73,$a5 ; 32d0
     db $be,$28,$0c,$3e,$ea,$ed,$47,$e7,$3e,$ed,$ed,$47,$ed,$46,$e7,$21 ; 32e0
-    db $80,$03,$cd,$d1,$20,$eb,$21,$cc,$e0,$0e,$19,$06,$06,$e5,$3e,$b0 ; 32f0
-    db $b2,$77,$23,$73,$23,$13,$10,$f6,$e1,$3e,$40,$cd,$50,$20,$0d,$20 ; 3300
+    db $80,$03,$cd,$d1,$20,$eb,$21,$cc,$e0,$0e,$19,$06,$06,$e5 ; 32f0
+    assert $ == $32fe
+    call TitleTile
+    inc hl
+    ld (hl),a
+    nop
+    assert $ == $3304
+    db $23,$13,$10,$f6,$e1,$3e,$40,$cd,$50,$20,$0d,$20 ; 3304
     db $ea,$c9,$3a,$ff,$bf,$fe,$76,$28,$48,$fe,$92,$28,$24,$fe,$33,$28 ; 3310
     db $0a,$3e,$ed,$ed,$47,$ed,$5e,$e7,$c3,$45,$23,$11,$2d,$34,$21,$f2 ; 3320
     db $e6,$af,$cd,$f1,$21,$11,$d6,$33,$21,$76,$e6,$af,$cd,$f1,$21,$18 ; 3330
@@ -3088,10 +3624,40 @@ EnemyBudget:
     db $0d,$00,$c9,$e5,$d5,$c5,$21,$f0,$08,$cd,$d1,$20,$fd,$7e,$05,$16 ; 40d0
     db $00,$5f,$19,$11,$40,$00,$06,$04,$7d,$dd,$77,$03,$fd,$7e,$06,$cb ; 40e0
     db $27,$cb,$27,$cb,$27,$84,$dd,$77,$02,$23,$e5,$dd,$e5,$e1,$ed,$52 ; 40f0
-    db $e5,$dd,$e1,$e1,$10,$e2,$c1,$d1,$e1,$c9,$00,$00,$00,$00,$00,$00 ; 4100
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 4110
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 4120
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1d ; 4130
+    db $e5,$dd,$e1,$e1,$10,$e2,$c1,$d1,$e1,$c9 ; 4100
+    assert $ == $410a
+; Preserve the stock 30 + 50 frames of MCU traffic before each serve.
+RoundPrompt:
+    ld a,(Mode)
+    or a
+    jp z,$280e
+    xor a
+    ld ($c4e4),a
+    ; Two new pairs in slots 0-1 and the original white READY in 9-11.
+    ; Both are cleared automatically by the native call at 06FA.
+    ld hl,GetReady
+    ld de,$c47d
+    ld bc,8
+    ldir
+    ld bc,$7cb0
+    jp $28b5
+PlayerPrompt:
+    ld a,(Mode)
+    or a
+    jp z,$2862
+    ld a,($ed6f)
+    rrca
+    ret nc
+    ld bc,$60c0
+    call $2883
+    ld bc,$90c0
+    jp $2897
+    assert $ <= $413e
+    if $ < $413e
+        defs $413e-$,0
+    endif
+    assert $ == $413e
+    db $00,$1d ; 413e
     db $1d,$1d,$00,$01,$01,$01,$00,$1d,$1d,$1d,$00,$00,$19,$19,$19,$00 ; 4140
     db $05,$05,$05,$00,$19,$19,$19,$00,$00,$15,$15,$15,$00,$09,$0a,$09 ; 4150
     db $00,$15,$15,$15,$00,$00,$11,$11,$11,$00,$0d,$0d,$0d,$00,$11,$11 ; 4160
@@ -3183,18 +3749,70 @@ PlainBricks:
         defs $4224-$,0
     endif
     assert $ == $4224
-    db $00,$00,$00,$00,$16,$15,$15,$15,$15,$15,$15,$15 ; 4224
-    db $15,$15,$15,$15,$15,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 4230
-    db $00,$ff,$16,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$16,$00 ; 4240
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$06,$03,$03,$03 ; 4250
-    db $03,$03,$03,$03,$03,$03,$03,$03,$06,$ff,$00,$00,$00,$00,$00,$00 ; 4260
-    db $00,$00,$00,$00,$00,$ff,$02,$01,$01,$01,$01,$01,$01,$01,$01,$01 ; 4270
-    db $01,$01,$02,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 4280
-    db $0a,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$03,$0a,$ff,$00,$00 ; 4290
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$12,$11,$11,$11,$11,$11 ; 42a0
-    db $11,$11,$11,$11,$11,$11,$12,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 42b0
-    db $00,$00,$00,$00,$12,$11,$11,$11,$11,$11,$11,$11,$11,$11,$11,$11 ; 42c0
-    db $11,$ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$3a,$5f ; 42d0
+; Draw native rank labels and initials with a wider time column.
+TableDispatch:
+    ld a,(ScoreBank)
+    cp 2
+    jr z,.speed
+    call RankHead
+    jp RankColumns
+.speed:
+    ld b,6
+    call $a41d
+    ld de,$e564
+    ld hl,TimeColumns
+    ld c,16
+    call $a40d
+    ld de,$e50a
+    ld a,($ef66)
+    or a
+    jr nz,.caption
+    ld hl,TimeColumns
+    ld de,$e618
+    ld c,16
+    call $a40d
+    ld hl,$a097
+    ld de,$e652
+    ld c,8
+    call $a40d
+    ld de,$e50a
+.caption:
+    ld hl,SpeedTitle
+    ld c,16
+    call $a40d
+    ld hl,$e5e8
+    ld de,$ef79
+    ld b,5
+.rows:
+    push bc
+    push de
+    push hl
+    call ReadRecord
+    pop hl
+    pop de
+    ld a,7
+    call $a3ea
+    ld bc,4
+    add hl,bc
+    pop bc
+    djnz .rows
+    jp RankRounds
+TimeColumns:
+    db 16,"TIME  ROUND NAME"
+    assert $ <= $42a7
+    if $ < $42a7
+        defs $42a7-$,0
+    endif
+; Round 14 in the native tile order. ExpandGrid decodes the copy spans.
+Packed14:
+    db $00,$b3,$01,$16,$15,$8b,$01,$ff,$8b,$42,$ff,$8c,$1a,$16,$8d,$5b
+    db $06,$03,$8a,$01,$06,$8d,$34,$02,$01,$8a,$01,$02,$8d,$8f,$0a,$8b
+    db $34,$0a,$8d,$68,$12,$11,$8a,$01,$12,$8d,$c3,$8c,$1a,$11,$8d,$9c
+    db $7f
+    defs 6,$ff
+    assert $ == $42de
+    db $3a,$5f
+
     db $c5,$21,$6b,$4b,$cd,$a8,$3d,$e9,$3a,$18,$c5,$cb,$5f,$c0,$3a,$2c ; 42e0
     db $c5,$cb,$5f,$c0,$3a,$14,$c5,$e6,$11,$28,$12,$ed,$5b,$91,$c4,$cd ; 42f0
     db $e7,$44,$30,$76,$3a,$67,$c5,$cb,$47,$20,$79,$18,$5d,$3a,$28,$c5 ; 4300
@@ -3387,10 +4005,10 @@ ContactSpeed:
     pop af
     ld de,1
     cp Yellow
-    jp z,AddScore
+    jp z,BrickAward
     ld e,3
     cp Green
-    jp z,AddScore
+    jp z,BrickAward
     ld e,5
     cp Orange
     jr z,.fast
@@ -3401,7 +4019,7 @@ ContactSpeed:
     ld (Boost),a
     ld a,FastSpeed
     ld ($c462),a
-    jp AddScore
+    jp BrickAward
 
 ; The native erase pass cannot see a yellow neighbor below row 17.
 ShadowGuard:
@@ -3550,7 +4168,11 @@ StageRuns:
     db $fe,$0b,$c0,$fd,$36,$00,$00,$fd,$36,$01,$00,$2b,$36,$00,$c9,$3a ; 5270
     db $59,$c6,$fe,$01,$28,$12,$fe,$02,$28,$0e,$21,$85,$c4,$22,$5d,$c6 ; 5280
     db $21,$a1,$c4,$22,$5b,$c6,$18,$0c,$21,$a9,$c4,$22,$5d,$c6,$21,$ad ; 5290
-    db $c4,$22,$5b,$c6,$21,$19,$53,$3a,$58,$c6,$cb,$ff,$32,$58,$c6,$3d ; 52a0
+    db $c4,$22,$5b,$c6,$21,$19,$53,$3a,$58,$c6,$cb,$ff
+    assert $ == $52ac
+    call EmitPill
+    assert $ == $52af
+    db $3d
     db $cb,$27,$cd,$56,$20,$7b,$cb,$27,$cb,$27,$cb,$27,$32,$60,$c6,$21 ; 52b0
     db $00,$18,$cd,$ba,$20,$7a,$cd,$50,$20,$e5,$3a,$5a,$c6,$cd,$ca,$5a ; 52c0
     db $c1,$cb,$22,$cb,$22,$cb,$22,$cb,$23,$cb,$23,$cb,$23,$cb,$23,$3e ; 52d0
@@ -3603,7 +4225,7 @@ RestoreGrid:
     ld a,(Mode)
     or a
     jp nz,PlainBricks
-    ld a,($ed72)
+    call RestoreParts
     push af
     ld hl,StageRuns
     cp 28
@@ -4046,7 +4668,7 @@ BrickContact:
     jr $598c
     ld a,$07
     ld ($c474),a
-    ld ($c658),a
+    call ChoosePill
     pop af
     ld ($c65a),a
     push af
@@ -4274,10 +4896,58 @@ ShrinkSweep:
     db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 5c90
     db $00,$00,$00,$00,$00,$00,$00,$00,$00,$17,$46,$52,$49,$2c,$20,$20 ; 5ca0
     db $36,$20,$4a,$55,$4e,$20,$31,$39,$38,$36,$2c,$20,$31,$35,$3a,$34 ; 5cb0
-    db $39,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 5cc0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 5cd0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 5ce0
-    db $00,$00,$00,$00,$00,$00,$00,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff ; 5cf0
+    db $39 ; 5cc0
+    assert $ == $5cc1
+; The title traverses tile IDs 070-105. Reclaimed blanks hold
+; white sprite letters and menu borders. Select the original blank space at those positions
+; without changing the title loop's DE counter. E=00/01 means 100/101.
+TitleTile:
+    jp MenuTile
+; Slots 4-8 are free during Breakanoid play. The IRQ copies these
+; along with the ball and paddle. The stock loss path clears the strip.
+ShowBonus:
+    push de
+    push bc
+    ld de,$c48d
+    ld bc,20
+    ldir
+    pop bc
+    pop de
+    ret
+; HL starts on the last tile ID in a column. Scroll existing pairs
+; from rows 25-27, keeping their individual dissolve state. Never copy
+; over spare Vaus icons (IDs 84/85). BC and DE are saved by SlideTiles.
+ScrollFloor:
+    ld d,h
+    ld e,l
+    ld a,(hl)
+    dec l
+    dec l
+    cp $86
+    ld a,c                ; keep the column count through LDD for ShadeFloor
+    jr nc,.bottom
+    dec e
+    dec e
+    dec l
+    dec l
+    jr .paddle
+.bottom:
+    ldd
+    ldd
+.paddle:
+    ldd
+    ldd
+    ldd
+    ldd
+    inc e
+    inc l
+    jp ShadeFloor
+    assert $ <= $5cf2
+    if $ < $5cf2
+        defs $5cf2-$,0
+    endif
+    assert $ == $5cf2
+    db $00,$00,$00,$00,$00,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff ; 5cf2
     db $00,$00,$00,$00,$0e,$11,$16,$19,$ff,$19,$16,$11,$0e,$00,$00,$00 ; 5d00
     db $00,$0e,$11,$16,$19,$ff,$19,$16,$11,$0e,$00,$00,$00,$00,$0e,$11 ; 5d10
     db $16,$19,$ff,$19,$16,$11,$0e,$00,$00,$00,$00,$0e,$11,$16,$19,$1e ; 5d20
@@ -4587,19 +5257,95 @@ StartScatter:
     endif
     dw SUM6
     assert $ == $66dc
-    db $1d,$1d,$1d,$1d ; 66dc
-    db $1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1e,$1e,$1e,$1e,$1e,$1e,$1e ; 66e0
-    db $1e,$1e,$1e,$1e,$1e,$1e,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 66f0
-    db $00,$00,$00,$11,$11,$ff,$00,$ff,$12,$11,$12,$ff,$00,$ff,$12,$11 ; 6700
-    db $11,$11,$ff,$00,$ff,$12,$12,$12,$ff,$00,$ff,$12,$11,$11,$11,$ff ; 6710
-    db $00,$ff,$12,$12,$12,$ff,$00,$ff,$12,$11,$11,$11,$ff,$00,$ff,$12 ; 6720
-    db $11,$12,$ff,$00,$ff,$12,$11,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6730
-    db $00,$00,$00,$00,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01 ; 6740
-    db $01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$01,$00,$00 ; 6750
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6760
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6770
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6780
-    db $00,$00,$cd,$95,$5e,$cd,$e3,$65,$c9,$c5,$e5,$47,$18,$09,$78,$cd ; 6790
+; Eight yellow line tiles surround the selected option. The top and
+; bottom edges fall in the blank rows on either side of each label.
+Highlight:
+    ld hl,$e6dc
+    ld b,8
+    or a
+    call DrawBox
+    ld a,(Choice)
+    dec a
+    ld hl,$e39c
+    ld b,10
+    call DrawBox
+    ld a,(Choice)
+    cp 2
+    ld hl,$e5a2
+    ld b,10
+DrawBox:
+    ld c,32
+    jr nz,.left
+    ld c,$73
+.left:
+    ld a,c
+    ld d,$76
+    ld e,$81
+    call BoxColumn
+    ld a,c
+    ld d,$88
+    ld e,$8e
+    ld c,a
+.middle:
+    xor a
+    call BoxColumn
+    djnz .middle
+    ld a,c
+    ld d,$94
+    ld e,$99
+    cp 32
+    jr z,BoxColumn
+    ld a,$9a
+BoxColumn:
+    push hl
+    or a
+    jr z,.edges
+    ld (hl),16
+    inc hl
+    ld (hl),a
+    dec hl
+.edges:
+    dec hl
+    dec hl
+    ld a,d
+    call BoxEdge
+    inc hl
+    inc hl
+    inc hl
+    ld a,e
+    call BoxEdge
+    pop hl
+    ld a,$40
+    call $a404
+    ret
+BoxEdge:
+    ld (hl),16
+    inc hl
+    push af
+    ld a,c
+    cp 32
+    jr nz,.paint
+    pop af
+    ld a,32
+    ld (hl),a
+    ret
+.paint:
+    pop af
+    ld (hl),a
+    ret
+    assert $ <= $6760
+    if $ < $6760
+        defs $6760-$,0
+    endif
+; Round 22 in the native tile order. ExpandGrid decodes the copy spans.
+Packed22:
+    db $00,$b3,$01,$1d,$8c,$01,$1e,$8c,$01,$8d,$4e,$11,$11,$ff,$00,$ff
+    db $12,$11,$12,$85,$06,$86,$0d,$12,$93,$0d,$8d,$27,$8d,$8f,$01,$99
+    db $01,$b4,$b6,$7f
+    defs 14,$ff
+    assert $ == $6792
+    db $cd,$95,$5e,$cd,$e3,$65,$c9,$c5,$e5,$47,$18,$09,$78,$cd
+
     db $2d,$e0,$0e,$20,$cd,$0c,$e0,$78,$cd,$ae,$67,$e1,$c1,$c9,$fe,$f0 ; 67a0
     db $30,$27,$e5,$c5,$47,$3a,$81,$e9,$4f,$3a,$80,$e9,$3c,$e6,$0f,$b9 ; 67b0
     db $20,$01,$0c,$6f,$26,$00,$32,$80,$e9,$79,$e6,$0f,$32,$81,$e9,$78 ; 67c0
@@ -4642,19 +5388,83 @@ FadeFrame:
         defs $686d-$,0
     endif
     assert $ == $686d
-    db $0a,$0a,$0a ; 686d
-    db $0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a,$0a,$00,$00,$00,$00,$00,$00 ; 6870
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$03,$03,$03,$00,$03,$03,$03 ; 6880
-    db $00,$03,$03,$03,$00,$00,$03,$0e,$03,$00,$03,$0e,$03,$00,$03,$0e ; 6890
-    db $03,$00,$00,$03,$03,$03,$00,$03,$03,$03,$00,$03,$03,$03,$00,$00 ; 68a0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$03,$03,$03,$00 ; 68b0
-    db $03,$03,$03,$00,$03,$03,$03,$00,$00,$03,$12,$03,$00,$03,$12,$03 ; 68c0
-    db $00,$03,$12,$03,$00,$00,$03,$03,$03,$00,$03,$03,$03,$00,$03,$03 ; 68d0
-    db $03,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$03 ; 68e0
-    db $03,$03,$00,$03,$03,$03,$00,$03,$03,$03,$00,$00,$03,$16,$03,$00 ; 68f0
-    db $03,$16,$03,$00,$03,$16,$03,$00,$00,$03,$03,$03,$00,$03,$03,$03 ; 6900
-    db $00,$03,$03,$03,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 6910
-    db $00,$00,$00,$5f,$69,$64,$69,$6b,$69,$72,$69,$87,$69,$8e,$69,$95 ; 6920
+; Only the title uses the originally empty character slots. Replace
+; them with a blank space while streaming the native logo in every mode.
+MenuTile:
+    push bc
+    push hl
+    ld hl,EmptyTitle
+    ld bc,20
+    ld a,e
+    cpir
+    pop hl
+    pop bc
+    jr z,.space
+    ld a,d
+    or $b0
+    ld (hl),a
+    ld a,e
+    ret
+.space:
+    ld (hl),$b0
+    ld a,32
+    ret
+EmptyTitle:
+    db $70,$71,$74,$75,$7a,$7b,$ca,$cb,$fa,$fb,0,1
+    db $73,$76,$81,$88,$8e,$94,$99,$9a
+; Keep the timing latch armed at the limit. Losing a life does
+; not reset a capped lap. Only RoundLife starts a new one.
+TickPair:
+    call PlayerLap
+    call BelowCap
+    ret nc
+    call TickClock
+    call BelowCap
+    jr nc,.cap
+    call PlayerClock
+    jp TickClock
+.cap:
+    inc hl
+    inc hl
+    xor a
+    ld (hl),a
+    inc hl
+    ld (hl),a
+    inc hl
+    ld (hl),a
+    call RestoreStart
+    jp AddTen
+; Only reachable from below or at the limit. The first tick across
+; 09:59.99 always has packed minutes/seconds $0280.
+BelowCap:
+    ld a,(hl)
+    cp 2
+    ret c
+    inc hl
+    ld a,(hl)
+    dec hl
+    cp $80
+    ret
+; Two passes of twelve tile pairs. LDD sets P/V while BC is nonzero.
+; Avoid the LDDR repeat cost so the extra floor work fits the same frame.
+CopyWall:
+    dup 24
+        ldd
+    edup
+    jp pe,CopyWall
+    ret
+    assert $ <= $68fe
+    if $ < $68fe
+        defs $68fe-$,0
+    endif
+; Round 23 in the native tile order. ExpandGrid decodes the copy spans.
+Packed23:
+    db $00,$b3,$01,$0a,$8c,$01,$8f,$41,$03,$03,$03,$88,$04,$83,$0d,$0e
+    db $03,$88,$04,$8d,$1a,$9c,$33,$12,$03,$87,$04,$aa,$33,$16,$03,$87
+    db $04,$9c,$66,$00,$7f
+    assert $ == $6923
+    db $5f,$69,$64,$69,$6b,$69,$72,$69,$87,$69,$8e,$69,$95
+
     db $69,$9c,$69,$aa,$69,$b1,$69,$bf,$69,$c6,$69,$d4,$69,$db,$69,$e2 ; 6930
     db $69,$e9,$69,$f0,$69,$f7,$69,$fe,$69,$05,$6a,$1a,$6a,$21,$6a,$a3 ; 6940
     db $69,$28,$6a,$79,$69,$80,$69,$b8,$69,$0c,$6a,$13,$6a,$cd,$69,$02 ; 6950
@@ -4830,36 +5640,27 @@ FadeFrame:
     db $8d,$9d,$ad,$40,$8f,$50,$b3,$62,$cd,$f8,$00,$06,$f9,$00,$06,$fa ; 73f0
     db $00,$06,$00,$00 ; 7400
     assert $ == $7404
-; A pair of bytes per tile. Copy 24 rows backwards per column so the
-; background and shadows scroll together. Repaint only the three borders.
+; Move every column down one tile, including the pattern behind the
+; Vaus. Rebuild the first row below the wall instead of copying a brick
+; out of play. Only the life icons stay fixed in the bottom row.
 SlideTiles:
     ld hl,Texture
     dec (hl)
-    ld hl,$e738
+    ld hl,$e73f           ; row 28 ID, leftmost playable column
     ld de,ColumnBase
     ld c,26
 .column:
-    push de
     push bc
-    push hl
-    ld de,62
-    add hl,de
-    ld a,(hl)
-    pop hl
-    cp $c9
-    ld a,($c66b)
-    jr nz,.bottom
-    sub $b8
-.bottom:
-    inc a
-    ld (hl),a
-    inc l
-    pop bc
+    push de
+    call ScrollFloor
     pop de
     ld a,(de)
     push de
-    push bc
-    inc a
+    ld b,a
+    ld a,(Texture)
+    inc a                 ; row 25 is one past a four-tile repeat
+    and 3
+    add a,b
     ld (hl),a
     dec l
     dec l
@@ -4868,16 +5669,16 @@ SlideTiles:
     dec l
     dec l
     ld bc,48
-    lddr
+    call CopyWall
     ex de,hl
     dec l
-    pop bc
     pop de
+    pop bc
     push de
     ld a,(de)
     call PaintTop
-    ; HL now points at the row 12 tile ID in this column.
-    ld de,39
+    ; Row 12 ID to row 28 ID in the adjacent column.
+    ld de,32
     or a
     sbc hl,de
     pop de
@@ -4886,11 +5687,16 @@ SlideTiles:
     jr nz,.column
     ; One native enemy explosion per completed advance. Same command as
     ; $3c9b, without the enemy's score or animation. Tail-call the queue.
+AdvanceSound:
     ld a,$14
     jp $67ae
 ; Called only when the full size Vaus first touches the ceiling via the ball.
 LatchShrink:
     ld (ShortBat),a
+    push hl
+    ld hl,BonusLabel
+    call ShowBonus
+    pop hl
     ld a,9
     jp $67ae
     assert $ <= $7460
@@ -4898,18 +5704,40 @@ LatchShrink:
         defs $7460-$,0
     endif
     assert $ == $7460
-    db $00,$00,$00,$02,$02,$02,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 7460
-    db $02,$02,$02,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$02,$02,$02 ; 7470
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$02,$02,$02,$02,$02,$00,$00 ; 7480
-    db $00,$00,$00,$00,$00,$00,$02,$15,$02,$15,$02,$00,$00,$00,$00,$00 ; 7490
-    db $00,$00,$02,$15,$15,$02,$15,$15,$02,$00,$00,$00,$00,$00,$00,$15 ; 74a0
-    db $15,$15,$15,$15,$15,$15,$00,$00,$00,$00,$00,$15,$15,$15,$15,$15 ; 74b0
-    db $15,$15,$15,$15,$00,$00,$00,$00,$15,$15,$15,$15,$15,$15,$15,$15 ; 74c0
-    db $15,$00,$00,$00,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$00 ; 74d0
-    db $15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$15,$00 ; 74e0
+CycleRanks:
+    ld a,(ScoreBank)
+    inc a
+    cp 3
+    jr c,.next
+    xor a
+.next:
+    push af
+    call SelectBanks
+    pop af
+    or a
+    jp nz,$3205
+    jp $30f7
+ClockName:
+    db 20,"TOTAL    1UP     LAP"
+ClockName2:
+    db 20,"TOTAL    2UP     LAP"
+BestTitle:
+    db 10," BEST TIME"
+    assert $ <= $74c6
+    if $ < $74c6
+        defs $74c6-$,0
+    endif
+; Round 24 in the native tile order. ExpandGrid decodes the copy spans.
+Packed24:
+    db $00,$df,$01,$02,$02,$02,$9a,$0d,$8b,$26,$8b,$28,$02,$15,$83,$02
+    db $89,$0c,$83,$0d,$88,$0e,$15,$86,$01,$86,$0c,$88,$01,$8d,$0d,$85
+    db $25,$8a,$1b,$15,$8c,$01,$7f
+    assert $ == $74ed
+    db $00
+
     assert $ == $74ee
 ; In attract, substitute the full caption for the final stock line.
-; During name entry put the mode above the score, round and name.
+; During name entry put the mode above the score and initials.
 RankHead:
     ld a,b
     cp 6
@@ -4950,10 +5778,39 @@ RankHead:
     db $00,$00,$ff,$ff,$03,$03,$03,$ff,$ff,$ff,$ff,$ff,$03,$03,$03,$ff ; 75a0
     db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 75b0
     db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 75c0
-    db $00,$00,$00,$00,$00,$00,$00,$52,$00,$00,$00,$00,$00,$00,$00,$00 ; 75d0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 75e0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 75f0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$ff,$03 ; 7600
+    db $00,$00,$00,$00,$00,$00,$00,$52 ; 75d0
+    assert $ == $75d8
+; Five Classic maps also have 52 blank cells before their StageRuns
+; span. Clear that prefix on the RAM copy, leaving A as the stage index.
+RestoreHead:
+    ld a,($ed72)
+    or a
+    jr z,.clear
+    cp 12
+    jr z,.clear
+    cp 18
+    jr z,.clear
+    cp 25
+    jr z,.clear
+    cp 29
+    ret nz
+.clear:
+    ld hl,($ed88)
+.blank:
+    ld b,52
+.loop:
+    ld (hl),0
+    inc hl
+    djnz .loop
+    ret
+EntryColumns:
+    db 17,"   SCORE     NAME"
+    assert $ <= $760c
+    if $ < $760c
+        defs $760c-$,0
+    endif
+    assert $ == $760c
+    db $00,$00,$ff,$03 ; 760c
     db $03,$03,$ff,$00,$00,$00,$00,$00,$00,$00,$ff,$00,$00,$00,$00,$00 ; 7610
     db $ff,$00,$00,$00,$00,$00,$ff,$00,$00,$0a,$0a,$0a,$00,$00,$ff,$00 ; 7620
     db $00,$00,$00,$ff,$00,$0e,$0e,$0e,$0e,$0e,$00,$ff,$00,$00,$00,$00 ; 7630
@@ -5122,21 +5979,17 @@ ShowMenu:
     xor a
     ld (Choice),a
     ld (DialReady),a
+    ld (DialDelay),a
     inc a
     ld ($c4c4),a
-    ld hl,$e65c
+    ld hl,$e69c
     ld de,MenuText
     xor a
     call $21f1
-    ld hl,$e668
-    ld de,Hint
-    ld a,1
-    call $21f1
-    ret
-MenuText:
-    db 20,"ARKANOID  BREAKANOID"
-Hint:
-    db 20,"TURN DIAL THEN START"
+    ld hl,$e562
+    ld de,SpeedTitle
+    xor a
+    jp $21f1
 MenuInput:
     call $92fc
     ld a,($c47c)
@@ -5146,30 +5999,40 @@ MenuInput:
     jr z,.remember
     ld a,(PrevDial)
     sub b
-    jr z,.draw
-    bit 7,a
-    ld a,0
-    jr z,.choose
+    jr z,.idle
+    ld c,a
+    ld a,(DialDelay)
+    or a
+    jr nz,.wait
+    ld a,(Choice)
+    bit 7,c
+    jr z,.left
+    cp 2
+    jr z,.remember
     inc a
+    jr .choose
+.left:
+    or a
+    jr z,.remember
+    dec a
 .choose:
     ld (Choice),a
+    ld a,12
+    jr .delay
+.wait:
+    dec a
+    jr .delay
+.idle:
+    xor a
+.delay:
+    ld (DialDelay),a
 .remember:
     ld a,b
     ld (PrevDial),a
     ld a,1
     ld (DialReady),a
-.draw:
     call MenuScores
-    or a
-    ld hl,$e69d
-    ld de,$e41d
-    jr z,.mark
-    ex de,hl
-.mark:
-    ld (hl),$3e
-    ld a,$20
-    ld (de),a
-    ret
+    jp Highlight
     assert $ <= $7e36
     if $ < $7e36
         defs $7e36-$,0
@@ -5349,7 +6212,8 @@ ErasePattern:
     db $44,$20,$20,$20,$20,$08,$4b,$45,$59,$20,$20,$20,$20,$20 ; 8710
     assert $ == $871e
 ; Each column visits all 32 logical rows in 32 ticks (stride 7).
-; Rows 25-28 below the wall are stationary. Only rows 0-24 travel.
+; All 29 rows share Texture, including the four below the wall.
+; FadeTile skips the life icons and surviving bricks.
 Dissolve:
     ld de,ColumnBase
     ld b,26
@@ -5358,16 +6222,11 @@ Dissolve:
     add a,(ix+0)
     and 31
     ld c,a
-    cp 25
-    jr c,.moving
-    cp 29
-    call c,FadeTile
-.moving:
     ld a,(Texture)
     neg
     add a,c
     and 31
-    cp 25
+    cp 29
     call c,FadeTile
     inc ix
     inc de
@@ -5393,10 +6252,35 @@ Dissolve:
     db $03,$03,$02,$03,$03,$ff,$00,$ff,$03,$03,$02,$03,$03,$09,$09,$09 ; 87a0
     db $09,$09,$ff,$00,$ff,$09,$09,$09,$09,$09,$05,$05,$05,$05,$05,$ff ; 87b0
     db $00,$ff,$05,$05,$05,$05,$05,$01,$01,$01,$01,$01,$ff,$00,$ff,$01 ; 87c0
-    db $01,$01,$01,$01,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 87d0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 87e0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 87f0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$89,$3e,$06,$cf,$3e,$0c,$cd,$ae ; 8800
+    db $01,$01,$01,$01 ; 87d0
+    assert $ == $87d4
+; Round 29 also stores code in its last 52 empty cells. The caller
+; still clears the normal StageRuns span after this returns.
+RestoreParts:
+    call RestoreHead
+    cp 28
+    ret nz
+    ld hl,($ed88)
+    ld de,182
+    add hl,de
+    jp RestoreHead.blank
+; Both grids use packed BCD tens. ShortBat is either 0 or 1, so
+; 7 + 2 = 9 is still a valid single digit for the native BCD adder.
+BrickAward:
+    ld a,(ShortBat)
+    add a,a
+    add a,e
+    ld e,a
+    jp AddScore
+; White sprite pairs with transparent pen zero, in screen order.
+; " B", "ON" (native), "US", " +", "20" at the lower right.
+BonusLabel:
+    db $f8,$90,0,$3d, $f8,$a0,0,$27, $f8,$b0,0,$65
+    db $f8,$c0,0,$7d, $f8,$d0,0,$80
+    assert $ <= $8808
+    defs $8808-$,0
+    assert $ == $8808
+    db $89,$3e,$06,$cf,$3e,$0c,$cd,$ae ; 8808
     db $67,$3a,$7b,$c4,$cb,$f7,$32,$7b,$c4,$32,$08,$d0,$2a,$88,$ed,$e5 ; 8810
     db $d1,$13,$01,$ea,$00,$36,$00,$ed,$b0,$3e,$ff,$32,$83,$ed,$af,$32 ; 8820
     db $fe,$ec,$21,$91,$8e,$06,$00,$3a,$fe,$ec,$cb,$27,$cb,$27,$4f,$09 ; 8830
@@ -5521,7 +6405,36 @@ Dissolve:
     db $0e,$0d,$0c,$0b,$0a,$09,$18,$07,$06,$05,$04,$03,$02,$01,$00,$1f ; 8fa0
     db $1e,$1d,$1c,$1b,$1a,$19,$08,$17,$16,$15,$14,$13,$12,$11,$00,$00 ; 8fb0
     assert $ == $8fc0
-    defs 48,0
+ClassicFooter:
+    ld hl,$a08d
+    ld de,$e27e
+    ld c,0
+    call $a40d
+    ld a,($ed72)
+    inc a
+    ld iy,$e0fe
+    jp $a52b
+; Return NZ for Breakanoid so the caller skips the single entry round.
+EntryScore:
+    push af
+    jr z,.draw
+    ld hl,$e5dc
+.draw:
+    push hl
+    call $a439
+    pop hl
+    ld de,$0180
+    or a
+    sbc hl,de
+    ld (hl),0
+    inc hl
+    ld (hl),$30
+    pop af
+    ret
+    assert $ <= $8ff0
+    if $ < $8ff0
+        defs $8ff0-$,0
+    endif
     assert $ == $8ff0
     db $00,$00,$1e,$1a,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1e ; 8ff0
     db $1a,$16,$12,$00,$00,$00,$00,$00,$00,$00,$00,$00,$1e,$1a,$16,$12 ; 9000
@@ -5564,24 +6477,92 @@ LowDispatch:
     bit 0,e
     jp nz,$5776
     jp $574c
+; InitRanks leaves A at the space character $20. Packed BCD $00 $10
+; $00 scores 10,000 in displayed points. Keep the factory initials blank.
+SeedBest:
+    rrca
+    ld (OtherRanks+1),a
+    ld (OtherRanks+36),a
+    jp $9ec9
     assert $ <= $90d8
     if $ < $90d8
         defs $90d8-$,0
     endif
     assert $ == $90d8
-    db $00,$00,$00,$00,$0e,$00,$12,$00 ; 90d8
-    db $16,$00,$1a,$00,$1e,$00,$02,$00,$06,$03,$00,$03,$00,$03,$00,$03 ; 90e0
-    db $00,$03,$00,$03,$00,$03,$00,$16,$00,$12,$00,$0e,$00,$0a,$00,$06 ; 90f0
-    db $00,$02,$00,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00 ; 9100
-    db $0a,$00,$0e,$00,$12,$00,$16,$00,$1a,$00,$1e,$00,$02,$03,$00,$03 ; 9110
-    db $00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$1a,$00,$16,$00,$12 ; 9120
-    db $00,$0e,$00,$0a,$00,$06,$00,$00,$03,$00,$03,$00,$03,$00,$03,$00 ; 9130
-    db $03,$00,$03,$00,$06,$00,$0a,$00,$0e,$00,$12,$00,$16,$00,$1a,$00 ; 9140
-    db $1e,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$1e ; 9150
-    db $00,$1a,$00,$16,$00,$12,$00,$0e,$00,$0a,$00,$00,$03,$00,$03,$00 ; 9160
-    db $03,$00,$03,$00,$03,$00,$03,$00,$02,$00,$06,$00,$0a,$00,$0e,$00 ; 9170
-    db $12,$00,$16,$00,$1a,$03,$00,$03,$00,$03,$00,$03,$00,$03,$00,$03 ; 9180
-    db $00,$03
+; The MCU exits BallFrame before 099A on a clear. Test the live state
+; in the interrupt too, before charging time for any transition frame.
+StepTimer:
+    call PlayState
+    jp z,StopClock
+    jp TickPair
+PlayState:
+    ld a,($ef62)
+    or a
+    jr nz,.stop
+    ld a,($ed72)
+    cp 32
+    ld a,($ed83)
+    jr nz,.check
+    ld a,($ecfd)
+.check:
+    or a
+    ret
+.stop:
+    xor a
+    ret
+MenuText:
+    db 23,"ARKANOID     BREAKANOID"
+SpeedTitle:
+    db 10,"SPEED MODE"
+EntryDispatch:
+    cp 2
+    jr z,.time
+    or a
+    jp EntryScore
+.time:
+    call ReadRecord
+    xor a
+    ret
+; HL is the row 25 attribute and DE the row 26 attribute. The left
+; wall shades both rows. Elsewhere only row 25 can have a brick
+; above it. The column on its left has already scrolled this frame.
+ShadeFloor:
+    ; A holds the column count before ScrollFloor used BC.
+    cp 26
+    ld a,($c66b)
+    jr nz,.clear
+    sub $b7
+    ld (de),a
+    jr .paint
+.clear:
+    inc a
+    ld (de),a
+    ld b,a
+    push hl
+    ld de,62
+    add hl,de
+    ld a,(hl)
+    pop hl
+    cp $c9
+    ld a,b
+    jr nz,.paint
+    sub $b8
+.paint:
+    ld (hl),a
+    inc l
+    ret
+    assert $ <= $9158
+    if $ < $9158
+        defs $9158-$,0
+    endif
+; Round 31 in the native tile order. ExpandGrid decodes the copy spans.
+Packed31:
+    db $00,$b3,$01,$0e,$00,$12,$00,$16,$00,$1a,$00,$1e,$00,$02,$00,$06
+    db $03,$00,$8b,$02,$83,$17,$12,$83,$1f,$0a,$00,$06,$83,$1b,$8d,$19
+    db $0a,$8c,$36,$8e,$34,$1a,$8a,$36,$8e,$34,$06,$8c,$36,$8e,$68,$1e
+    db $8a,$36,$8e,$68,$02,$8c,$36,$8d,$9c,$7f
+    assert $ == $9192
+
     xor a
     ld ($ef78),a
     ld hl,$9000
@@ -5775,7 +6756,7 @@ CreditPrompt:
     ld de,$9a46
     jr nz,$9309
     ld de,$9a30
-    ld hl,$e662
+    ld hl,$e668
     xor a
     call DrawText
     ret
@@ -5836,7 +6817,7 @@ LoadLives:
     ld ($ed7b),a
     ld a,$ef
     call $67ae
-    call $2715
+    call ResetClocks
     ld a,($ed86)
     and a
     jr z,$9381
@@ -5877,7 +6858,9 @@ LoadLives:
     jp z,$9489
     db $cb,$4f,$ca,$89,$94,$cd,$bf,$95,$3a,$ff,$bf,$fe,$76 ; 93d3
     db $20,$12,$3a,$c1,$c4,$cb,$7f,$28,$0b,$cd,$45,$96,$3a,$7b,$c4,$cb ; 93e0
-    db $d7,$32,$7b,$c4,$3e,$01,$32,$d5,$c4,$3a,$76,$ef,$a7,$cc,$74,$a5 ; 93f0
+    db $d7,$32,$7b,$c4,$3e,$01,$32,$d5,$c4,$3a,$76,$ef,$a7 ; 93f0
+    assert $ == $93fd
+    call z,FirstTurn
     db $3e,$ff,$32,$76,$ef,$3e,$01,$32,$d5,$c4,$21,$7b,$ed,$11,$71,$ed ; 9400
     db $01,$05,$00,$ed,$b0,$21,$76,$ee,$22,$88,$ed,$3a,$87,$ed,$32,$83 ; 9410
     db $ed,$21,$70,$94,$e5,$a7,$ca,$5b,$96,$e1,$21,$0d,$d0,$2b,$cb,$76 ; 9420
@@ -5895,7 +6878,7 @@ LoadLives:
     ld ($c4d5),a
     ld a,($ef75)
     and a
-    call z,$a574
+    call z,FirstTurn
     ld a,$ff
     ld ($ef75),a
     ld a,$01
@@ -5974,7 +6957,7 @@ LoadLives:
     ld a,($ef62)
     and a
     jr nz,$9562
-    ld a,($ed72)
+    call RoundLife
     inc a
     ld h,a
     ld a,($ed86)
@@ -6151,7 +7134,8 @@ LoadStage:
     ld ($d018),a
     ex de,hl
     rst $20    ; yield one frame
-    ld de,($ed88)
+    call ExpandGrid
+    nop
     ld bc,$00ea
     ldi
     dec de
@@ -6300,7 +7284,7 @@ GridLoaded:
 ; Bit 0 set suppresses continuation when lives run out.
 ContinueOption:
     assert $ == $9b74
-    call ContinuePolicy
+    call ContinueGate
     assert $ == $9b77
     bit 0,a
     ret nz
@@ -6470,19 +7454,85 @@ LowTile:
     db $d0,$c4,$3a,$66,$ef,$a7,$28,$04,$06,$09,$18,$02,$06,$06,$fd,$21 ; 9f10
     db $f2,$9f ; 9f20
     assert $ == $9f22
-    call RankHead
+    jp TableDispatch
     assert $ == $9f25
-    db $3a,$66,$ef,$a7,$20,$2d,$21,$c2,$a0,$11,$18 ; 9f25
-    db $e6,$0e,$10,$cd,$0d,$a4,$21,$97,$a0,$0e,$08,$11,$52,$e6,$cd,$0d ; 9f30
-    db $a4,$21,$8d,$a0,$11,$7e,$e2,$0e,$00,$cd,$0d,$a4,$21,$72,$ed,$7e ; 9f40
-    db $3c,$fd,$21,$fe,$e0,$cd,$2b,$a5,$21,$e8,$e5,$11,$79,$ef,$06,$05 ; 9f50
+; ScoreBank also identifies the active table during attract. EF66 is
+; zero on the interactive initials screen, which has a second heading.
+RankColumns:
+    ld a,(ScoreBank)
+    or a
+    ld hl,$a0c2
+    call nz,ProgressColumns
+    ld a,($ef66)
+    or a
+    jr nz,.rows
+    ld de,$e618
+    ld c,$10
+    call $a40d
+    ld hl,$a097
+    ld c,$08
+    ld de,$e652
+    call $a40d
+    ld a,(ScoreBank)
+    or a
+    call z,ClassicFooter
+.rows:
+    ld a,(ScoreBank)
+    or a
+    ld hl,$e5e8
+    jr z,.scores
+    ld hl,$e528
+.scores:
+    ld de,$ef79
+    ld b,5
+    assert $ == $9f60
     db $c5,$d5,$e5,$e5,$cd,$39,$a4,$e1,$36,$00,$23,$11,$80,$01,$b7,$ed ; 9f60
     db $52,$36,$30,$2b,$36,$00,$e1,$d1,$23,$23,$23,$23,$3e,$07,$cd,$ea ; 9f70
-    db $a3,$c1,$10,$dc,$06,$05,$fd,$21,$28,$e3,$21,$7c,$ef,$c5,$e5,$7e ; 9f80
-    db $fe,$ff,$20,$1c,$f5,$c5,$d5,$e5,$fd,$e5,$d1,$1b,$1b,$21,$93,$a0 ; 9f90
-    db $3e,$42,$cd,$ea,$a3,$0e,$10,$cd,$0d,$a4,$e1,$d1,$c1,$f1,$18,$03 ; 9fa0
-    db $cd,$2b,$a5,$e1,$3e,$07,$cd,$f2,$a3,$fd,$23,$fd,$23,$fd,$23,$fd ; 9fb0
-    db $23,$c1,$10,$c9,$06,$05,$21,$7d,$ef,$11,$28,$e2,$c5,$e5,$d5,$06 ; 9fc0
+    db $a3,$c1,$10,$dc ; 9f80
+    assert $ == $9f84
+; The round field stays in each seven-byte record for insertion and
+; swapping. Classic and Speed Mode draw the number or ALL for nonempty rows.
+RankRounds:
+    ld a,(ScoreBank)
+    dec a
+    jr z,$9fc4
+    ld b,5
+    ld iy,$e328
+    ld hl,$ef7c
+.row:
+    push bc
+    push hl
+    ld a,(hl)
+    or a
+    jr z,.next
+    cp $ff
+    jr nz,.number
+    push iy
+    pop de
+    dec de
+    dec de
+    ld hl,$a093
+    ld a,$42
+    call $a3ea
+    ld c,$10
+    call $a40d
+    jr .next
+.number:
+    call $a52b
+.next:
+    pop hl
+    ld a,7
+    call $a3f2
+    ld de,4
+    add iy,de
+    pop bc
+    djnz .row
+    assert $ <= $9fc4
+    if $ < $9fc4
+        defs $9fc4-$,0
+    endif
+    assert $ == $9fc4
+    db $06,$05,$21,$7d,$ef,$11,$28,$e2,$c5,$e5,$d5,$06 ; 9fc4
     db $03,$af,$12,$13,$7e,$12,$3e,$41,$cd,$f9,$a3,$23,$10,$f3,$d1,$e1 ; 9fd0
     db $c1,$13,$13,$13,$13,$3e,$07,$cd,$f2,$a3,$10,$e0,$3a,$66,$ef,$a7 ; 9fe0
     db $c8,$c9,$64,$e5,$26,$a0,$10,$e8,$e6,$37,$a0,$00,$ec,$e6,$3b,$a0 ; 9ff0
@@ -6504,7 +7554,11 @@ LowTile:
     db $ef,$ef,$fe,$01,$20,$06,$06,$fe,$af,$32,$ef,$ef,$78,$3c,$32,$9f ; a0f0
     db $ef,$32,$a3,$ef,$3e,$00,$32,$a9,$ef,$af,$32,$aa,$ef,$32,$ab,$ef ; a100
     db $32,$a7,$ef,$32,$ad,$ef,$32,$ae,$ef,$3a,$c4,$c4,$32,$af,$ef,$3e ; a110
-    db $ff,$32,$c4,$c4,$e7,$3a,$7c,$c4,$32,$a4,$ef,$cd,$39,$a1,$3a,$a5 ; a120
+    db $ff,$32,$c4,$c4,$e7,$3a,$7c,$c4,$32,$a4,$ef
+    assert $ == $a12b
+    call RankResult
+    assert $ == $a12e
+    db $3a,$a5
     db $ef,$fe,$05,$ca,$96,$a3,$c3,$9d,$a1,$3a,$6f,$ed,$21,$9c,$ef,$cb ; a130
     db $4f,$28,$03,$21,$a0,$ef,$06,$05,$11,$95,$ef,$cd,$53,$a5,$fe,$01 ; a140
     db $28,$0c,$e5,$eb,$11,$07,$00,$b7,$ed,$52,$eb,$e1,$10,$ed,$21,$a5 ; a150
@@ -6515,8 +7569,21 @@ LowTile:
     db $ae,$67,$3e,$01,$32,$ae,$ef,$3a,$a5,$ef,$06,$07,$cd,$7a,$a4,$11 ; a1a0
     db $7d,$ef,$19,$01,$03,$00,$3e,$20,$cd,$a8,$a4,$3e,$10,$32,$d5,$c4 ; a1b0
     db $cd,$90,$a4,$cd,$9c,$a4,$e7,$3e,$01,$32,$d5,$c4,$cd,$f8,$9e,$cd ; a1c0
-    db $9d,$a3,$3a,$6f,$ed,$11,$9c,$ef,$cb,$4f,$28,$03,$11,$a0,$ef,$21 ; a1d0
-    db $9c,$e6,$cd,$39,$a4,$3e,$30,$32,$1d,$e5,$3e,$00,$32,$1c,$e5,$3a ; a1e0
+    db $9d,$a3,$3a,$6f,$ed,$11,$9c,$ef,$cb,$4f,$28,$03,$11,$a0,$ef ; a1d0
+    assert $ == $a1df
+    ld hl,$e69c
+    ld a,(ScoreBank)
+    or a
+    call EntryDispatch
+    jr nz,$a234
+    jr $a1ef
+    dw SUM10
+    assert $ <= $a1ef
+    if $ < $a1ef
+        defs $a1ef-$,0
+    endif
+    assert $ == $a1ef
+    db $3a ; a1ef
     db $6f,$ed,$21,$9f,$ef,$cb,$4f,$28,$03,$21,$a3,$ef,$3a,$ef,$ef,$fe ; a1f0
     db $01,$20,$07,$3e,$ff,$77,$af,$32,$ef,$ef,$7e,$fd,$21,$dc,$e3,$fe ; a200
     db $ff,$20,$1e,$f5,$c5,$d5,$e5,$fd,$2b,$fd,$2b,$21,$93,$a0,$fd,$e5 ; a210
@@ -7021,17 +8088,40 @@ SetOrigin:
     db $ff,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$09,$09 ; bee0
     db $09,$09,$09,$09,$09,$09,$0a,$09,$09,$0a,$09,$00,$00,$00,$00,$00 ; bef0
     db $00,$00,$00,$00,$00,$00,$00,$00,$ff,$ff,$ff,$ff,$ff,$ff,$ff,$ff ; bf00
-    db $ff,$ff,$09,$0a,$09,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; bf10
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; bf20
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; bf30
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$03,$03,$03,$03,$03,$03,$03 ; bf40
+    db $ff,$ff,$09,$0a,$09 ; bf10
+    assert $ == $bf15
+; Both players retain their first-turn latches. Only Classic runs task 7.
+FirstTurn:
+    ld a,(Mode)
+    or a
+    ret nz
+    jp $a574
+; Keep the initials cursor and records in their stock columns. Move the
+; seven score digits three tiles right to balance the remaining space.
+ProgressColumns:
+    ld hl,TableColumns
+    ld de,$e564
+    ld c,$10
+    call $a40d
+    ld hl,EntryColumns
+    ret
+GetReady:
+    db $b0,$5c,0,$38, $b0,$6c,0,$3a ; "GE", "T "
+TableColumns:
+    db 16,"   SCORE    NAME"
+    assert $ <= $bf49
+    if $ < $bf49
+        defs $bf49-$,0
+    endif
+    assert $ == $bf49
+    db $03,$03,$03,$03,$03,$03,$03 ; bf49
     db $03,$03,$03,$03,$03,$03,$12,$12,$12,$12,$12,$12,$12,$12,$12,$12 ; bf50
     db $12,$12,$12,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d,$1d ; bf60
     db $16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$16,$19,$19,$19 ; bf70
     db $19,$19,$19,$19,$19,$19,$19,$19,$19,$19,$0e,$0e,$0e,$0e,$0e,$0e ; bf80
     db $0e,$0e,$0e,$0e,$0e,$0e,$0e,$00 ; bf90
     assert $ == $bf98
-; Local index 0..90. A surviving brick always pays one unit. The common
+; Local index 0..90. Yellow pays one unit plus the short-bat bonus. The common
 ; erase tail consumes saved IX and AF, updates ED83, and returns carry clear.
 LowHit:
     push ix
@@ -7046,7 +8136,7 @@ LowHit:
     ld a,4
     call $67ae
     ld de,1
-    call AddScore
+    call BrickAward
     pop af
     push af
     call LowTile

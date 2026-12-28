@@ -16,10 +16,10 @@ local last={}
 local explosions,played=0,0
 -- The native dispatcher stores the accepted effect ID at E883.
 local channelTap=mem:install_write_tap(0xe883,0xe883,"enemy_play",function(_,command)
- if f>1480 and command==0x14 then played=played+1 end
+ if f>1024 and command==0x14 then played=played+1 end
 end)
 local soundTap=mem:install_write_tap(0xe982,0xe991,"enemy_sound",function(_,command)
- if f>1480 and command==0x14 then explosions=explosions+1 end
+ if f>1024 and command==0x14 then explosions=explosions+1 end
 end)
 local function cell(i)
  if i<234 then return u(0xed8b+i) end
@@ -35,7 +35,31 @@ local function score()
  return decimal(0xc4d7)*10000+decimal(0xc4d8)*100+decimal(0xc4d9)
 end
 local low,captured=false,false
+-- Compare the lower pattern to the same four-tile phase as the brick
+-- field. Check every column on the actual movement frame, including
+-- both sides of the seam and the stationary life icons.
+local function checkFloor()
+ local scroll=u(0xc70b)
+ assert(scroll==(-phase)%256,"scroll "..f)
+ for x=0,25 do
+  local column=0x86+4*((25-x)%3)
+  for y=24,28 do
+   local p=0xe706+2*y-64*x
+   local attr,tile=u(p),u(p+1)
+   if y==28 and x<4 then
+    assert(attr==0xf9 and tile==0x85-x%2,"life icon "..x)
+   elseif y>24 or cell(312+x//2)==0 then
+    assert(tile==column+(y+scroll)%4,"seam "..x..","..y.." at "..f)
+    if y>=25 then
+     local shadow=x==0 or (y==25 and cell(312+(x-1)//2)~=0)
+     assert(attr==(shadow and 0x29 or 0xe1),"floor shadow "..x..","..y.." at "..f)
+    end
+   end
+  end
+ end
+end
 local function verifyBoard()
+ checkFloor()
  local count=1
  for i=0,324 do
   local a=cell(i)
@@ -58,11 +82,29 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==765 then
-  assert(u(0xe41d)==62 and u(0xc701)==1)
+  assert(u(0xe39d)==0x73 and u(0xc701)==1)
   m.video:snapshot()
  end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f==1450 then
+ if f==855 then
+  assert(u(0xed83)==105 and u(0xc4e0)==0x10)
+  -- GE and T occupy slots 0 and 1. READY uses its native slots.
+  local prompt={[0]=0x38,[1]=0x3a,[9]=0x1de,[10]=0x1df,[11]=0x1e0}
+  local x=0x5c
+  for i=0,15 do
+   local a=0xe800+4*i
+   if prompt[i] then
+    assert(u(a)==176 and u(a+1)==x and u(a+2)*256+u(a+3)==prompt[i],"white prompt "..i)
+    x=x+16
+   else
+    assert(u(a)==0,"unexpected round sprite")
+   end
+  end
+  for i=0,8 do assert(u(0xe52d-64*i)>=0x86,"prompt overwrote background") end
+  m.video:snapshot()
+ end
+ if f==994 then
+  assert(u(0xe800)~=176 and u(0xe824)~=176,"prompt still visible")
   assert(u(0xc700)==1 and u(0xed83)==105 and u(0xc462)==4 and u(0xed71)==3)
   for i=0,324 do
    assert((cell(i)~=0)==(i<52 or (i>=104 and i<156)))
@@ -70,7 +112,7 @@ emu.register_frame_done(function()
   verifyBoard()
   m.video:snapshot()
  end
- if f>1480 then
+ if f>1024 then
   assert(idleTap and idle>=100,"idle margin "..idle.." at frame "..f)
   minIdle=math.min(minIdle,idle)
   idle=0
@@ -102,7 +144,7 @@ emu.register_frame_done(function()
    for i=0,324 do
     local old=last[i]
     if old and old~=0 and cell(i)==0 then
-     earned=earned+points[old]
+     earned=earned+points[old]+2*u(0xc706)
      if old==5 or old==21 then assert(boosts>0,"missed boost") end
      hits[old]=true
     end
@@ -119,6 +161,7 @@ emu.register_frame_done(function()
     for i=13,324 do assert((cell(i)==0)==(last[i-13]==0),"hole "..i) end
     for i=0,12 do assert((cell(i)==0)==((phase-1)%8<4),"band "..i) end
     verifyBoard()
+    if phase==1 then m.video:snapshot() end
     print("shift",phase,n,speed,f)
    end
    returns=n
@@ -132,7 +175,7 @@ emu.register_frame_done(function()
    assert(n>=48 and boosts>0 and low)
    -- This dial path reaches both fast colors before the end of the test.
    for _,id in ipairs({21,5,13,29}) do assert(hits[id],"missing tier "..id) end
-   print("PASS field - 24 advances, 24 enemy sounds, complete video and collision grids, minimum idle polls "..minIdle)
+   print("PASS field - 24 advances, 24 enemy sounds, aligned paddle background, video and collision grids, minimum idle polls "..minIdle)
    m:exit()
   end
  end

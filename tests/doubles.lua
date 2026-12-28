@@ -10,8 +10,13 @@ emu.register_frame_done(function()
  if f==700 or f==706 or f==730 or f==736 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["2 Players Start"]:set_value(f==780 and 1 or 0) end
- if f==1450 then assert(u(0xc700)==1 and u(0xed6f)==5 and u(0xed71)==3 and u(0xed83)==105) end
- if f>1450 and u(0xed6f)==7 and u(0xed83)==105 then
+ if f==855 or f==1360 then
+  local player=f==855 and 1 or 2
+  assert(u(0xe803)==0x38 and u(0xe827)==0xde and u(0xed6f)==3+player*2)
+  assert(u(0xc491)==192 and u(0xc49d)==192 and u(0xc4a0)==0xca+player,"player prompt")
+ end
+ if f==994 then assert(u(0xc700)==1 and u(0xed6f)==5 and u(0xed71)==3 and u(0xed83)==105) end
+ if f>994 and u(0xed6f)==7 and u(0xed83)==105 then
   assert(u(0xed71)==3 and u(0xed76)==2 and u(0xc709)==0)
   p2=true
  end

@@ -12,8 +12,8 @@ emu.register_frame_done(function()
  if f==700 or f==706 or f==730 or f==736 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["2 Players Start"]:set_value(f==780 and 1 or 0) end
- if f==1501 then w(0xc4d8,0x10) end
- if f==1518 then
+ if f==1045 then w(0xc4d8,0x10) end
+ if f==1062 then
   assert(u(0xc6a8)>32)
   w(0xc4a5,248) w(0xc446,248) w(0xc440,12)
   turn=1

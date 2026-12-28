@@ -10,7 +10,7 @@ local ay={}
 local reg
 local queued=0
 local soundTap=mem:install_write_tap(0xe982,0xe991,"request",function(_,v)
- if f>1400 and v==9 then queued=queued+1 end
+ if f>944 and v==9 then queued=queued+1 end
 end)
 local ayTap=mem:install_write_tap(0xd000,0xd001,"ay",function(a,v)
  if a==0xd000 then reg=v elseif reg then ay[reg]=v end
@@ -21,13 +21,13 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f==1501 then
+ if f==1045 then
   for i=0,51 do w(0xed8b+i,0) end
   w(0xed83,53)
   w(0xc4a5,33) w(0xc446,33)
   for i=0xc43d,0xc448 do incoming[i]=u(i) end
  end
- local step=f-1507
+ local step=f-1051
  if step>=0 and step<24 then
   assert(ayTap and soundTap and queued==1)
   local period=0x5d0+16*step
@@ -36,12 +36,12 @@ emu.register_frame_done(function()
  end
  if step==24 then assert(ay[8]==0 and ay[9]==0,"cutoff") end
  -- Replay the same approach while short. Confirm a bounce without a retrigger.
- if f==1533 then
+ if f==1077 then
   for i,v in pairs(incoming) do w(i,v) end
   w(0xc4a5,33) w(0xc4a6,incoming[0xc447])
  end
- if f==1536 then assert(u(0xc4a5)<=28,"second approach") end
- if f==1543 then
+ if f==1080 then assert(u(0xc4a5)<=28,"second approach") end
+ if f==1087 then
   assert(u(0xc4a5)>33 and u(0xc706)==1 and queued==1,"repeat ceiling")
   print("PASS shrink - reversed 24 AY steps, one request across two roof hits")
   m:exit()

@@ -23,7 +23,30 @@ def check_classic_maps(data, ref):
     for i, base in enumerate(bases):
         start, count = runs[2*i:2*i+2]
         check(start+count<=234, f'Classic map bounds {i+1}')
-        grid = bytearray(data[base:base+234])
+        ptr = int.from_bytes(data[0xfe0+2*i:0xfe2+2*i], 'little')
+        if ptr:
+            grid = bytearray()
+            while True:
+                token = data[ptr]
+                ptr += 1
+                if token == 0x7f:
+                    break
+                if token <= 30 or token == 0xff:
+                    grid.append(token)
+                else:
+                    distance = data[ptr]
+                    ptr += 1
+                    check(0x83 <= token <= 0xfe and 0 < distance <= len(grid), f'bad span {i+1}')
+                    for _ in range(token & 127):
+                        grid.append(grid[-distance])
+                check(len(grid) <= 234, f'long map {i+1}')
+            check(len(grid) == 234, f'short map {i+1}')
+        else:
+            grid = bytearray(data[base:base+234])
+        if i in (0,12,18,25,29):  # RestoreHead clears the other blank span first.
+            grid[:52] = bytes(52)
+        if i==28:  # RestoreParts clears the last four rows of round 29.
+            grid[182:] = bytes(52)
         grid[start:start+count] = bytes(count)
         check(grid==ref[base:base+234], f'Classic map {i+1}')
     return len(bases)
@@ -43,6 +66,39 @@ def run(out, case, seconds=36):
     print('\n'.join(line for line in text.splitlines() if line.startswith('PASS ')) or text[-550:])
     check(not r.returncode and 'PASS '+case in text and 'LUA ERROR' not in text,log)
     return text
+
+def add_prompt_sprites(chips):
+    """Build the white sprite lettering and eight menu border tiles locally."""
+    # The rotated sprite hardware reads the right tile first. The native
+    # READY and ON pairs already exist and need no new graphics.
+    plane = 'a75__03.ic64'
+    others = ('a75__04.ic63', 'a75__05.ic62')
+    font = chips[plane]
+    out = bytearray(font)
+    pairs = {0x38:'GE', 0x3a:'T ', 0x3d:' B', 0x65:'US', 0x7d:' +', 0x80:'20'}
+    for index, letters in pairs.items():
+        offset = 16*index
+        for name in (plane, *others):
+            check(chips[name][offset:offset+16] == bytes(16), 'occupied title pair')
+        for side, letter in enumerate(reversed(letters)):
+            src = 8*ord(letter)
+            dst = offset + 8*side
+            check(all(not any(chips[n][src:src+8]) for n in others), 'font planes')
+            out[dst:dst+8] = font[src:src+8]
+    # Left, right, top, bottom and corners in the rotated character grid.
+    for tile, x, y in ((0x73,3,None), (0x9a,4,None), (0x88,None,3), (0x8e,None,4),
+                       (0x76,3,3), (0x81,3,4), (0x94,4,3), (0x99,4,4)):
+        start = 8*tile
+        for name in (plane, *others):
+            check(not any(chips[name][start:start+8]), f'occupied border tile {tile:x}')
+        for col in range(8):
+            for row in range(8):
+                vertical = col == x and (y is None or (row >= y if y == 3 else row <= y))
+                horizontal = row == y and (x is None or (col >= x if x == 3 else col <= x))
+                if vertical or horizontal:
+                    out[start+7-col] |= 1 << (7-row)
+    chips[plane] = bytes(out)
+    return {plane: digest(chips[plane])}
 
 def build(tree, local):
     root = Path('src',tree)
@@ -69,7 +125,7 @@ def build(tree, local):
         check(baseline['source']==digest((original.parent.parent/'asm/program.asm').read_bytes()),
               'baseline source changed')
         ref = original.read_bytes()
-        pages = (0,1,2,3,4,5,6,7,8,9,11)
+        pages = range(12)
         trial = assemble(dict.fromkeys(pages,0))
         for page in pages:
             region = slice(page*4096,(page+1)*4096)
@@ -107,6 +163,8 @@ def build(tree, local):
             chips.update({name:z.read(name) for name in cfg['assets']})
         for name,expected in cfg['assets'].items():
             check(digest(chips[name])==expected,'unexpected support member '+name)
+        if tree=='breakanoid':
+            result['prompt_graphics'] = add_prompt_sprites(chips)
         package = out/'arkanoid.zip'
         with zipfile.ZipFile(package,'w') as z:
             for name,content in chips.items():

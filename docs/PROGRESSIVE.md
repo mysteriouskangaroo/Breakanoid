@@ -28,6 +28,24 @@ use C700-C703. C704-C707 hold the return counter, boost, short paddle and
 flight latch. C708-C709 hold per-player phases and C70A holds a new row.
 No new hardware, CPU or RAM bank is required.
 
+FirstTurn gates the calls at 93FD and 949D so Classic and Speed Mode start the
+Vaus sequence at A574. Breakanoid keeps both first-turn flags and the
+normal board setup. At 0680, RoundPrompt uses sprite slots 0 and 1 for
+GET and calls 28B5 for the original white READY in slots 9 through 11.
+PlayerPrompt at 06A3 adds the player number in two-player games. The
+original 30 and 50 frame waits keep servicing the MCU. The native sprite
+clear at 06FA removes the prompt before the Vaus forms.
+
+## White lettering
+
+Both messages use palette zero and transparent sprite backgrounds. The
+rotated hardware reads the right character of each pair first. During
+local packaging, add_prompt_sprites checks that six pairs are blank in
+all three graphics planes. It assembles the missing pairs in IC64 from
+the supplied white font. The original READY and ON pairs remain in place.
+The title loop at 32FE uses TitleTile to display the original empty space
+at those twelve positions and the eight menu border tiles. Neither message writes playfield tiles.
+
 ## Wall and points
 
 In the [reference video](https://www.youtube.com/watch?v=fd15kMbw0k8&t=30s)
@@ -42,8 +60,7 @@ The 13 columns use the native colored brick tiles. The upper 18 rows are
 in the active player's native grid. LowerBase selects the remaining seven
 rows at C710-C76A or C76B-C7C5. Only ordinary bricks with low bits 01
 appear. There is no metal or capsule path for these bricks. The enemy task
-retains its integrity check and sees a zero budget. The score bonus and
-continue gates apply only to Breakanoid. ED83 counts live bricks plus one
+retains its integrity check and sees a zero budget. Breakanoid and Speed Mode both suppress score bonuses and continues. ED83 counts live bricks plus one
 to prevent an empty board from ending the round.
 
 | Rows | Tile cell ID | Color | Score in tens | Displayed points |
@@ -57,7 +74,14 @@ The opening fills rows 1-4 and 9-12. Each advance discards the bottom
 row, carries holes down and inserts a new row. The first four incoming
 rows are blank. The next four are blue. March recolors only survivors
 entering rows 5, 9 and 13. ContactSpeed and LowHit use the current value
-when a brick breaks. The score display uses Arkanoid's units of ten.
+when a brick breaks. BrickAward at 87E4 adds two units of ten when
+ShortBat is set. The small Vaus earns 90 for blue, 70 for orange, 50 for
+green and 30 for yellow, including all seven rows of the lower grid.
+LatchShrink calls ShowBonus once to copy BONUS +20 into sprite slots
+4 through 8 at C48D-C4A0. The interrupt copies these to E810-E823 on
+the same schedule as the paddle. The label stays visible during wall
+moves and background changes. The native loss sequence clears the sprites
+and ServeSpeed clears ShortBat for the new ball.
 
 ## Movement and rendering
 
@@ -93,21 +117,32 @@ at volume 15 for the same 24 ticks. Subsequent roof hits leave the
 sound alone. Classic retains the original rising sweep.
 
 ShiftLower transfers the last native row to the extension before March
-shifts the top 18 rows. SlideTiles copies 24 pairs of bytes backwards in
-each of 26 tile columns, then updates the incoming row and three color
-boundaries. C70B tracks the scrolling background phase for erasure.
+shifts the top 18 rows. SlideTiles moves all 29 background rows together
+across 26 tile columns. In the 25-row brick area, CopyWall shifts 24
+tile pairs backwards in two passes of 24 LDD instructions. PaintTop
+updates the incoming row and three color boundaries.
+
+The four rows behind the Vaus use the same C70B offset as the bricks.
+ScrollFloor moves the bottom three tile pairs down, skipping any spare
+life icon at the destination. SlideTiles reconstructs the row just below
+the bricks from the column base and (C70B + 1) modulo four. This keeps
+the pattern continuous without copying a discarded brick. ShadeFloor
+keeps the left wall shadow and confines shadows from the bottom bricks
+to the row immediately below them.
+
 LowDispatch uses the native edge mask and bounce handlers below the
 original grid. RestoreLower repaints survivors after a player change
 or a lost ball.
 
-After the final column moves, 7450 sends command 14h to the native queue
+After the final column moves, AdvanceSound sends command 14h to the native queue
 at 67AE. The enemy destruction path at 3C94 sends the same command after
 scoring. The wall only requests the effect. The normal paddle sound and
 the rest of the native sound driver remain active.
 
 Some zero-filled spans used for new code are blank cells in Classic
 levels. After the native map copy, RestoreGrid uses the round index
-and StageRuns or LastRuns to clear only those cells in RAM. Every
+and StageRuns or LastRuns to clear those cells in RAM. RestoreParts and
+RestoreHead handle a second empty span on rounds 1, 13, 19, 26, 29 and 30. Every
 variation build verifies the resulting 33 maps against the original
 assembly build.
 
@@ -132,8 +167,8 @@ palette. The following 32 ticks reveal it. The erasure and incoming row
 paths use the same pattern or black during each half.
 
 The staggered offsets at Scatter advance by seven rows modulo 32 using
-C6AA. Each column visits every logical row once per half. The upper
-25 rows follow the moving wall. The four bottom rows stay fixed. FadeTile
+C6AA. Each column visits every logical row once per half. Dissolve
+uses the same scrolling offset across all 29 visible rows. FadeTile
 skips the bricks and life icons and preserves the shadow state when
 changing the palette. The dial, ball, HUD and frame scheduler run as usual.
 
@@ -146,12 +181,16 @@ three initials. These values can differ while a game is in progress.
 
 C680 identifies the mode using those native addresses. C681-C6A3 hold
 the other mode's five records and C6A4-C6A6 hold its best. Power-on
-clears RAM. InitRanks fills blank initials with spaces before calling
-the original factory table loader. SelectScores exchanges both blocks
+clears RAM. InitRanks sets blank initials. SeedBest writes BCD 00 10 00
+to the first Breakanoid record and its HUD best for 10,000 points before
+calling the original factory table loader. SelectScores exchanges both blocks
 when the menu choice changes, before the Start buttons are checked.
 The active game keeps its bank through both players and initials entry.
 Clearing Mode on return to attract leaves the bank identity intact.
 
-FirstRanks and NextRanks cycle both tables with the original credit
+FirstRanks and NextRanks cycle all three tables with the original credit
 poll between frames. RankHead labels each table and initials prompt.
-Neither table is saved outside the powered session.
+RankColumns shifts the Breakanoid scores three tiles toward the initials.
+RankRounds and EntryScore skip the round numbers and the initials screen
+omits the round footer. The record format stays the same in both banks.
+Records last for the powered session. See [Speed Mode](SPEED_MODE.md) for the third bank and the shared map loader.
