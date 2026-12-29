@@ -1,6 +1,7 @@
 -- Change cabinet DIP shadow to five lives and allow continues, then use real controls.
 local m=manager.machine
 local mem=m.devices[":maincpu"].spaces["program"]
+local fire=m.ioport.ports[":BUTTONS"].fields["P1 Button 1"]
 local sys=m.ioport.ports[":SYSTEM"].fields
 local dial=m.ioport.ports[":P1"].fields["Dial"]
 local function u(a) return mem:read_u8(a) end
@@ -10,6 +11,7 @@ local finished=false
 local restart=0
 emu.register_frame_done(function()
  f=f+1
+ if f>=995 then fire:set_value(not finished and f%30<4 and 1 or 0) end
  if f==680 then mem:write_u8(0xc4c1,u(0xc4c1) & 0xde) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end

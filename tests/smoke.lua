@@ -9,6 +9,7 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==750 then assert(u(0xc432)==1) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
+ if f==1400 then assert(u(0xc448)>0 and u(0xc4a5)==228 and u(0xc4a6)==u(0xc43a),"Classic serve") end
  if f>1000 and u(0xed83)==78 and u(0xedbf)==7 and u(0xed71)==3 then seen=true end
  if seen and u(0xed83)==77 and u(0xc4d9)>0 then cleared=true end
  if f==1800 then

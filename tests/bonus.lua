@@ -22,7 +22,7 @@ local function approach(row,id)
  w(0xed83,14)
  local y=24+row*8+7
  w(0xc4a5,y) w(0xc446,y) w(0xc4a6,116) w(0xc447,116)
- w(0xc440,2) w(0xc443,0) w(0xc448,0)
+ w(0xc440,2) w(0xc443,0) w(0xc448,0) w(0xc707,1)
 end
 local f,index,expected=0,1,0
 local short,drain,fade=false,false,false
@@ -33,9 +33,9 @@ emu.register_frame_done(function()
  if f==780 or f==786 then sys["2 Players Start"]:set_value(f==780 and 1 or 0) end
  if f<1046 then return end
  if drain then
-  if u(0xed6f)==7 and u(0xed83)==105 and u(0xc4a5)==228 then
+  if u(0xed6f)==7 and u(0xed83)==105 and u(0xc448)>0 and u(0xc4a5)==0 then
    assert(u(0xc706)==0 and not bonus(),"bonus carried to player two")
-   -- The ball is parked a few frames before the Vaus finishes forming.
+   -- The ball is hidden a few frames before the Vaus finishes forming.
    if u(0xc43a)-u(0xc43b)~=16 then return end
    print("PASS bonus - normal and short awards for every color and both grids, fade and player switch")
    m:exit()

@@ -10,7 +10,9 @@ The following offsets refer to the local arcade program, not a console port.
 | Arcade path | Observed rule |
 | --- | --- |
 | 3182 and 3198 | Mode 0 selects Progressive. Modes 1 and 2 take different paths. |
-| 362F, 3655 and 36C0 | Serve resets width, return count and speed. |
+| 362F through 3659 | Reset width, wait for the serve switch at 082E during play and clear the return count. |
+| 3699 through 36C2 | Clamp random X to 32 through 224. Mask a second draw with 38 hex, reject 20 hex and add A0 hex. This yields seven downward headings. Set Y to 128, flag 02 and speed 4. |
+| 2F7A and 334C | Bit 1 skips brick tests. Paddle contact clears it before the advance test. |
 | 32D7 through 32F5 | Increment per return. Overflow resumes at 128. Below speed 8, index 3365 by the return count divided by four, capped at index 3. Entries 5, 6, 6, 7 change serve speed 4 at returns 1, 4 and 12. There is no step at 8. |
 | 3315 through 3364 | Below speed 8, the rebound depends on the contact point and return count. The angle steepens on return 4, goes wide on 8 and settles at a middle angle on 12. |
 | 30EF through 314D | Both motion components use the speed byte. With no fast hit, measured travel per update stays near 3.5 pixels from return 12 through 64, including 28 and 30. Breakanoid's 30-return fallback is a tuning choice. |
@@ -25,7 +27,7 @@ The following offsets refer to the local arcade program, not a console port.
 The selector appears after credit on the existing title screen. The stock
 Start buttons still choose player count. Mode, selection and dial tracking
 use C700-C703. C704-C707 hold the return counter, boost, short paddle and
-flight latch. C708-C709 hold per-player phases and C70A holds a new row.
+brick-contact latch. C708-C709 hold per-player phases and C70A holds a new row.
 No new hardware, CPU or RAM bank is required.
 
 FirstTurn gates the calls at 93FD and 949D so Classic and Speed Mode start the
@@ -35,6 +37,32 @@ GET and calls 28B5 for the original white READY in slots 9 through 11.
 PlayerPrompt at 06A3 adds the player number in two-player games. The
 original 30 and 50 frame waits keep servicing the MCU. The native sprite
 clear at 06FA removes the prompt before the Vaus forms.
+
+## Progressive serve
+
+The call at 0725 enters ParkBall. In Classic and Speed Mode the ball
+still rests at Y 228 on the Vaus, and 10E6 handles launch and timeout.
+In Breakanoid the native hide routine clears the ball coordinates before
+the sprite transfer. SpeedPolicy leaves the hold byte C448 set until fire
+and branches to AwaitServe at 74AA. The World older parent uses bit 0
+of C4C0 on either turn. While waiting, the game continues to poll the
+dial, update the paddle and service the MCU.
+
+AwaitServe mixes the Z80 refresh register into the idle angle byte C440
+on each waiting frame. The fire edge triggers the normal launch sound.
+DropBall at 7E1B uses the mixed byte for X with the arcade clamps and
+sets Y to 128. It initializes the sprite and the previous collision
+coordinates together. ServeAngle at 0538 samples the refresh register
+again for a native heading from 13 through 20, rejecting 16 (straight
+down). The random sequence depends on input timing. The game uses its
+own Z80 movement and speed tables throughout.
+
+RallyContact at 1745 skips both brick grids while InRally at C707 is
+zero. Side walls, paddle contact and the ordinary drain are still active.
+At 13C1 a real paddle contact calls ReturnPolicy, enables brick tests
+and counts the first return. ServeSpeed clears InRally on the next ball.
+The new routines use existing padding and task state. The wait and
+incoming paths rejoin the normal frame at 0997 without a new task.
 
 ## White lettering
 

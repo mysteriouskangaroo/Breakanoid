@@ -25,25 +25,26 @@ sizes to agree. The build verifies each ZIP member and checks the package
 identity after boot. Generated reports are under each tree's build directory.
 
 Tested variation ZIP SHA-256
-`112e99fd9830d8f97aced6b88e736fef1be3be5315979d1da28b4248d77e949f`.
+`250bc9f577dd14e8b4c2c646ed00267395c7d616f4b2070b15b362e7581ee361`.
 
 ## Local emulator results
 
-All twenty scenarios passed on the same package. See
+All 21 scenarios passed on the same package. See
 src/breakanoid/build/game-tests.json for the binding to the archive and
 test scripts. The smoke, field, wide and alternating-player cases use inputs.
-The sixteen seeded cases below deliberately change RAM inside the test session.
+The 17 seeded cases below deliberately change RAM inside the test session.
 
 | Test | Coverage |
 | --- | --- |
-| race | Checked three menu outlines, launch and fractional timing, four emitted pills in E C D E order, no score bonus, round transition, life award, final loss on round 2 with 320 minutes added to the completed round and return to attract with continues enabled in the DIP shadow |
+| race | Checked three menu outlines, paddle serve, launch and fractional timing, four emitted pills in E C D E order, no score bonus, round transition, life award, final loss on round 2 with 320 minutes added to the completed round and return to attract with continues enabled in the DIP shadow |
 | relay | Seeded 099:59.99 and P1 pill position, checked rollover, ordinary losses, separate lap and total clocks, pill state and resumption after P2 |
 | times | Two last-life drains on rounds 1 and 31, 330 and 30 minutes added to completed rounds, fastest first after both players entered initials, restored all three bests from the menu |
 | lap | Seeded the second lap at 09:59.99 and checked a two-centisecond tick, 10:00.00 cap, preservation of the first round fraction, live game state, round 3 reset and relaunch |
 | finish | Seeded a round 32 clear and signalled the boss defeat through ECFD after manual launch. Checked the clock through the native ending, unpenalized time and ALL on the table |
-| smoke | Attract, credit, stock start, 78 bricks including silver, first hit and score |
+| smoke | Attract, credit, stock paddle serve, 78 bricks including silver, first hit and score |
+| serve | Waited beyond normal launch, varied the timing of 48 fire presses by rearming the hold and hiding the sprite between samples. Saw 35 horizontal positions and all seven headings. The last ball crossed two seeded rows in the upper and lower grids without contact, scored after its first return and reset on loss. |
 | field | Dial selection, white GET READY sprites over intact tiles, 104 ordinary bricks, four-row spacing, all four scoring colors, 24 advances through wall count 61 with 24 enemy sound commands queued and accepted by the driver, all 325 screen cells versus RAM on every advance, removed bricks, incoming bands, speeds, no active capsules or enemies |
-| doubles | Two credits, GET READY with player numbers on both first turns, player switch and first player board restoration |
+| doubles | Two credits, GET READY with player numbers on both first turns, manual serves for both players, first player board restoration |
 | lives | Seeded DIP shadow with five lives and continue enabled. Breakanoid exhausted three, returned to attract and started Classic with five lives and silver restored |
 | speed | Repeated incoming paddle contacts without a brick. Verified selected and applied speed 4 through return 29, then 7 from return 30 through 32 and a seeded 255 to 128 counter wrap |
 | wide | Dial-controlled rally through ten shallow-angle updates at speed 7. Verified the ball speed on each flight frame, including the return that used to raise it to 9 |
@@ -56,6 +57,12 @@ The sixteen seeded cases below deliberately change RAM inside the test session.
 | fade | Seeded the score 10 points below each threshold through 200,000. Real brick hits crossed each threshold. Verified 32 steps per half, complete blackout of the background, pattern IDs and colors, bricks, life icons and pauses on wall advances |
 | colors | Drained during player one's dissolve. Verified player two got the opening pattern, moved to red and returned control to player one with green restored |
 | boundary | Seeded a boosted return, verified promotion to 28 and one advance, then seeded both bottom corners and a drain. The next serve preserved both bricks and the wall phase and reset speed and boost |
+
+A separate idle check waited over two minutes without fire in Breakanoid.
+At frame 8,400 all 104 bricks and three lives remained and the sprite was
+hidden. A fire press launched the ball at Y 128 on the next frame.
+The two source-only rebuilds matched the full CPU images in the local
+build directories. The variation Ghidra import applied 182 anchors.
 
 A separate local endurance check held the ball in play for 35,650
 active frames without writing either timer. Every frame matched the

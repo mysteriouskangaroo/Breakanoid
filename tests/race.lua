@@ -49,6 +49,7 @@ emu.register_frame_done(function()
  if f<1400 then return end
  if f==1400 then
   assert(u(0xc6ca)==1 and u(0xc700)==0 and u(0xed83)==78 and u(0xed71)==3)
+  assert(u(0xc4a5)==228 and u(0xc4a6)==u(0xc43a),"Speed Mode serve")
   assert(u(0xc448)>0 and clock(0xc6cc)==0 and screen(0xe6c3,"000:00.00") and screen(0xe2c3,"00:00.00"))
   w(0xc4d8,0x90) -- Above the score bonus threshold.
  end

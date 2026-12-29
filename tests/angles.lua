@@ -15,6 +15,9 @@ emu.register_frame_done(function()
  if f==1045 then
   for i=0,51 do w(0xed8b+i,0) end
   w(0xed83,53)
+  -- Seed an upward post-return shot, independent of the random serve.
+  w(0xc448,0) w(0xc707,1) w(0xc440,2) w(0xc443,7)
+  w(0xc4a6,143) w(0xc447,143)
   w(0xc4a5,33) w(0xc446,33)
  end
  if f==1051 then

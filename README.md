@@ -53,6 +53,13 @@ earns **ALL** with no penalty.
 Breakanoid goes straight to **GET READY** on the playfield. In a two-player
 game the active player number appears underneath.
 
+Move the Vaus freely while you wait. **Press fire to serve.** The ball
+appears halfway down the field at a random horizontal position and heads
+toward you at an angle. It passes through bricks until you return it.
+That first bounce counts as return one. A miss costs a life. Breakanoid
+waits for fire on every life. Arkanoid and Speed Mode keep their original
+paddle serves and automatic launch.
+
 The opening wall has four rows of blue bricks, four empty rows, then
 four rows of green. Each new band has four rows and the same four-row
 gap. Bricks descend to within one empty row of the paddle. A brick takes

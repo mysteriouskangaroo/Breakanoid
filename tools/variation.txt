@@ -12,6 +12,7 @@
 04db ServeSpeed Restore the initial movement tier and reset per-ball flags.
 04fc ChoosePill Select E, C or D only after native eligibility.
 051b EmitPill Advance the active player's sequence once per emission.
+0538 ServeAngle Choose one of seven downward headings, skipping 16. Clear paddle latch and hold byte.
 1022 ExpandGrid Expand packed layouts into the active grid before native silver conversion.
 1064 ResetClocks Clear both players' timing and pill state for one shared mode selection.
 1083 NewLap Reset the next lap and preserve the completed time including its fractional remainder.
@@ -21,11 +22,13 @@
 1544 LimitTime Clamp unrepresentable elapsed or penalized times to 999 minutes 59.99 seconds.
 1553 RestoreStart Copy the saved split to the active total without changing pill position.
 1563 AddTen Add ten minutes to the packed big-endian time.
-16bd SpeedPolicy Let the stock angle and movement path consume the selected speed.
-16d9 ReturnPolicy Ignore the paddle overlap at launch.
+156e ParkBall Hide the waiting Breakanoid sprite, otherwise park it on the Vaus at Y 228.
+16bd SpeedPolicy Use C448 as the manual serve latch only in Breakanoid.
+16d3 ReturnPolicy Enable both brick grids on the first Vaus hit. Count it as return one.
 16f3 SelectBanks Keep the two score banks independent of the speed table.
 171b SwapTimes Exchange the five native records with C6D8.
 1726 CleanHUD Clear stale score or time labels on a bank change.
+1745 RallyContact Suppress brick tests only on the incoming serve. Keep wall and paddle physics active.
 1f6f MenuScores Select the dial choice before reading Start.
 236f BonusPolicy Skip the score award in Breakanoid only.
 237a ContinuePolicy Force no continuations when the third ball drains.
@@ -74,11 +77,13 @@
 7441 AdvanceSound Send enemy explosion command 14h to the native sound queue after each shift.
 7446 LatchShrink Set ShortBat, draw the bonus and request the E sound once per ball.
 7460 CycleRanks Cycle through Classic, Breakanoid and Speed Mode with credit polling.
+74aa AwaitServe Mix the Z80 refresh register into the idle angle and consume a fire press on bit 0.
 74ee RankHead Identify the mode on the initials and attract screens.
 75d8 RestoreHead Restore the initial 52 blank cells on five Classic boards.
 766e PaintTop Draw the next pair of tiles with native attributes.
 7db0 ShowMenu Draw three choices below the original title.
 7dd2 MenuInput Step among three boxed choices using modular dial deltas.
+7e1b DropBall Set Y 128 and X 32 through 224 for the sprite and prior collision sample.
 7f98 BeginFade Set the next 32 steps to paint black.
 7fab TextureStage Resolve a stage pattern for native erasure without changing the round.
 7fb7 ErasePattern Account for scrolling before the native four-tile restore.
@@ -122,6 +127,7 @@ c700 Mode Zero for Classic and one for Breakanoid.
 c704 Returns Progressive paddle counter for this ball.
 c705 Boost Upper-row latch.
 c706 ShortBat Enables the short Vaus and the extra 20 points per brick.
+c707 InRally Zero while waiting or descending before the first return. One enables brick collisions.
 c708 Phase1 Player one row phase.
 c709 Phase2 Player two row phase.
 c70b Texture Background offset shared by the brick field and paddle area.

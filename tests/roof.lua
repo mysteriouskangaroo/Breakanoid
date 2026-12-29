@@ -1,5 +1,6 @@
 local m=manager.machine
 local mem=m.devices[":maincpu"].spaces["program"]
+local fire=m.ioport.ports[":BUTTONS"].fields["P1 Button 1"]
 local sys=m.ioport.ports[":SYSTEM"].fields
 local function u(a) return mem:read_u8(a) end
 local function w(a,x) mem:write_u8(a,x) end
@@ -11,6 +12,7 @@ local boost=false
 
 emu.register_frame_done(function()
  f=f+1
+ if f>1100 then fire:set_value(f%30<4 and 1 or 0) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
@@ -18,6 +20,9 @@ emu.register_frame_done(function()
     -- Clear the top band for a ceiling rebound. Then put the band back.
     for i=0,51 do w(0xed8b+i,0) end
     w(0xed83,53)
+    -- Seed an upward post-return shot, independent of the random serve.
+    w(0xc448,0) w(0xc707,1) w(0xc440,2) w(0xc443,7)
+    w(0xc4a6,143) w(0xc447,143)
     w(0xc4a5,33) w(0xc446,33) w(0xc4d7,3) w(0xc4d8,0) w(0xc4d9,0)
  end
  if f==1050 then

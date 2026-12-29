@@ -35,7 +35,7 @@ DialReady   equ $c703
 Returns     equ $c704
 Boost       equ $c705
 ShortBat    equ $c706
-Launched    equ $c707
+InRally     equ $c707       ; brick contact enabled after the first return
 Phase1      equ $c708
 Phase2      equ $c709
 NewRow      equ $c70a
@@ -508,7 +508,7 @@ ServeSpeed:
     ld (Returns),a
     ld (ShortBat),a
     ld (Boost),a
-    ld (Launched),a
+    ld (InRally),a
     ld (Texture),a
     ld a,SlowSpeed
     ld ($c462),a
@@ -561,6 +561,19 @@ EmitPill:
 .done:
     pop af
     ret
+; The arcade serve spans seven headings in 1/32-turn increments.
+; R advances five fetches on a retry, so straight down cannot loop.
+ServeAngle:
+    ld a,r
+    and 7
+    cp 3
+    jr z,ServeAngle
+    add a,13
+    ld (ix+3),a
+    xor a
+    ld (ix+6),a            ; clear paddle latch and motion fraction
+    ld (ix+11),a           ; release for the next normal movement tick
+    jp $0997
     assert $ <= $054f
     if $ < $054f
         defs $054f-$,0
@@ -750,10 +763,11 @@ SetServeSpeed:
     ld bc,$0002
     ldir
     ld hl,$c4a5
-    ld (hl),$e4
-    inc hl
+    assert $ == $0725
+    call ParkBall
     ld a,($c43a)
-    ld (hl),a
+    nop
+    assert $ == $072c
     ld ($c461),a
     xor a
     ld ($ef63),a
@@ -2009,6 +2023,17 @@ AddTen:
     adc a,2
     ld (hl),a
     ret
+; Use hidden sprite coordinates during the button wait. World Classic
+; and Speed still place the ball on the Vaus before the first yield.
+ParkBall:
+    ld a,(Mode)
+    or a
+    jp nz,$0b2f
+    ld (hl),$e4
+    inc hl
+    ld a,($c43a)
+    ld (hl),a
+    ret
     assert $ <= $157d
     if $ < $157d
         defs $157d-$,0
@@ -2128,16 +2153,14 @@ SampleControls:
     db $e5,$21,$98,$7e,$cd,$50,$20,$78,$86,$e1,$32,$18,$d0 ; 16b0
     assert $ == $16bd
 ; 0900 follows loading the speed into the ball object. Ignore the stock
-; wall-contact acceleration for the new mode only. Arm once in flight.
+; wall-contact acceleration for Breakanoid. Its hold byte waits for fire.
 SpeedPolicy:
     ld a,(Mode)
     or a
     jr z,.classic
-    ld a,($c4a5)
-    cp $df
-    jp nc,MoveProgressive
-    ld a,1
-    ld (Launched),a
+    ld a,($c448)
+    or a
+    jp nz,AwaitServe
     jp MoveProgressive
 .classic:
     ld a,($c462)
@@ -2146,9 +2169,8 @@ ReturnPolicy:
     ld a,(Mode)
     or a
     jr z,.finish
-    ld a,(Launched)
-    or a
-    jr z,.finish
+    ; The first real contact counts as return one and enables bricks.
+    ld (InRally),a
     push hl
     push de
     push bc
@@ -2213,6 +2235,13 @@ CleanHUD:
     ld a,1
     ld ($c4d5),a
     ret
+; Keep side walls, the Vaus and drain active during the opening descent.
+; Skip both brick grids up to the first paddle rebound.
+RallyContact:
+    ld a,(InRally)
+    or a
+    jp z,$0997
+    jp $0962
     assert $ <= $1752
     if $ < $1752
         defs $1752-$,0
@@ -2661,7 +2690,7 @@ ChooseLives:
 MoveProgressive:
     ld hl,$c4a5
     call FixedSpeed
-    jp $0962
+    jp RallyContact
     assert $ <= $23ad
     if $ < $23ad
         defs $23ad-$,0
@@ -5723,6 +5752,20 @@ ClockName2:
     db 20,"TOTAL    2UP     LAP"
 BestTitle:
     db 10," BEST TIME"
+; Mix the refresh register into the unused angle each waiting frame.
+; On World older both turns use the active-low bit 0 edge at $1125.
+AwaitServe:
+    ld a,r
+    xor (ix+3)
+    rrca
+    ld (ix+3),a
+    ld hl,$c4c0
+    bit 0,(hl)
+    jp nz,$0997
+    set 0,(hl)
+    ld a,3
+    call $67ae
+    jp DropBall
     assert $ <= $74c6
     if $ < $74c6
         defs $74c6-$,0
@@ -6033,6 +6076,23 @@ MenuInput:
     ld (DialReady),a
     call MenuScores
     jp Highlight
+; Match the Progressive serve limits. Initialize the displayed and
+; previous contact positions together, independent of the Vaus.
+DropBall:
+    ld a,(ix+3)
+    cp 32
+    jr nc,.left
+    ld a,32
+.left:
+    cp 225
+    jr c,.right
+    ld a,224
+.right:
+    ld h,a
+    ld l,128
+    ld ($c4a5),hl
+    ld ($c446),hl
+    jp ServeAngle
     assert $ <= $7e36
     if $ < $7e36
         defs $7e36-$,0

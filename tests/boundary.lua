@@ -21,7 +21,7 @@ emu.register_frame_done(function()
   w(0xc710+78,29) w(0xc710+90,29) w(0xed83,u(0xed83)+2)
   w(0xc4a5,248) w(0xc446,248) w(0xc440,12)
  end
- if f>1054 and u(0xed71)==2 and u(0xc462)==4 and u(0xe736)==201 and u(0xc4a5)>215 then
+ if f>1054 and u(0xed71)==2 and u(0xc462)==4 and u(0xe736)==201 and u(0xc448)>0 and u(0xc4a5)==0 then
   assert(u(0xed83)==107)
   for _,col in ipairs({0,12}) do
    local p=0xe736-128*col

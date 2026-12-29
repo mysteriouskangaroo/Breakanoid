@@ -1,6 +1,7 @@
 -- Direct cabinet inputs only. Follow the ball using the dial.
 local m=manager.machine
 local mem=m.devices[":maincpu"].spaces["program"]
+local fire=m.ioport.ports[":BUTTONS"].fields["P1 Button 1"]
 local sys=m.ioport.ports[":SYSTEM"].fields
 local dial=m.ioport.ports[":P1"].fields["Dial"]
 local function u(a) return mem:read_u8(a) end
@@ -79,6 +80,7 @@ local function verifyBoard()
 end
 emu.register_frame_done(function()
  f=f+1
+ if f==1035 or f==1039 then fire:set_value(f==1035 and 1 or 0) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(36) end
  if f==765 then
