@@ -37,6 +37,7 @@
 23a4 MoveProgressive Move the Breakanoid ball at the selected speed.
 297c RankResult Charge ten minutes per unfinished round from the last completed split and invert for A139.
 29b7 DisplayHUD Show TOTAL, active player and LAP in Speed Mode or the best time outside play.
+2a0f NextReturn Use 29 on the first return after an early orange or blue hit. Keep later counts and wrap 255 to 128.
 3010 InitRanks Prepare five sets of blank initials and seed both modes.
 3025 FirstRanks Show Classic first in the attract ranking cycle.
 302c NextRanks Cycle the three attract tables.
@@ -48,8 +49,8 @@
 347f StepSeed Advance the dissolve by seven logical rows modulo 32.
 410a RoundPrompt Draw GET READY in place of the round sprites for Breakanoid.
 4126 PlayerPrompt Preserve the player number below the message in alternating play.
-41a8 AdvanceCounter Return thresholds 8, 20 and 48 with high-brick promotion.
-41bf RallyFallback Switch to fast on return 30 without promoting the wall counter.
+41a8 AdvanceCounter Use the move list at 41CC before 65. From 65 advance on every return.
+41b3 FastReturn Set speed 7 and advance once at 29. Allow five triples and ten pairs before single returns.
 41e2 FixedSpeed Skip the shallow-angle increase and resume at 10E6.
 41e8 PlainBricks Set four blue rows, four holes and four green rows.
 4224 TableDispatch Draw the Speed Mode table or enter the original score columns.

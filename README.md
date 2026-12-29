@@ -72,14 +72,22 @@ one hit and changes color and value as it moves down.
 | 9-12 | Green | 30 | 50 |
 | 13-25 | Yellow | 10 | 30 |
 
-The wall advances on a successful paddle return. Its first moves come at
-returns 8, 12 and 16. From 20 it moves every other return, then every
-return from 48. Each advance plays the enemy explosion sound.
+Every ball starts slow with the counter at zero. Each paddle return adds
+one. Orange and blue bricks speed up the ball immediately. If the counter
+is below 29, the next return counts as 29 and moves the wall down once.
+Without a fast brick, the ball speeds up on return 29. Green and yellow
+leave the speed alone. Later fast hits never restart the sequence.
 
-Every ball starts slow. Hitting blue or orange switches it to fast for
-the rest of that ball and can bring the next wall move forward. If you
-miss both colors, the 30th paddle return switches the ball to fast while
-keeping the usual wall schedule. Green and yellow only award points.
+| Ball | Wall drops at these counts |
+| --- | --- |
+| Slow, every fourth return after 8 | 8, 12, 16, 20 |
+| Slow, every third return | 23, 26 |
+| First fast drop | 29 |
+| Fast, every third return | 32, 35, 38, 41, 44 |
+| Fast, every second return | 46, 48, 50, 52, 54, 56, 58, 60, 62, 64 |
+| Fast, every return | 65 onward |
+
+Each advance plays the enemy explosion sound.
 
 Hit the ceiling and the Vaus shrinks from 32 to 24 pixels for the rest of that
 ball. The E pickup sound sweeps downward as the Vaus shrinks. **BONUS +20**

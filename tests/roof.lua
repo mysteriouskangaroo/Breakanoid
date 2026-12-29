@@ -35,9 +35,10 @@ emu.register_frame_done(function()
  end
  if f==1054 then
   assert(u(0xed83)==104 and u(0xc4d9)==9,"short bat blue worth 90")
-  assert(u(0xc704)==0 and u(0xc705)==1 and u(0xc462)==7,"early blue speed")
+  assert(u(0xc704)==0 and u(0xc708)==0 and u(0xc705)==1 and u(0xc462)==7,"early blue speed")
  end
  if f==1066 then
+  assert(u(0xc704)==0 and u(0xc708)==0,"extra advance on a repeated blue")
   assert(u(0xed83)<104 and u(0xc43f)==7,"repeated blue hits must not stack")
   assert(u(0xc462)==7 and u(0xc705)==1 and u(0xc43a)-u(0xc43b)==8)
   m.video:snapshot()

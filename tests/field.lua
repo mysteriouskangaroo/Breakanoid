@@ -127,18 +127,11 @@ emu.register_frame_done(function()
   for a=0xc4fe,0xc504,3 do assert(u(a)==0,"enemy") end
   assert(u(0xed71)==3 and u(0xed72)==0 and u(0xed86)==0 and u(0xed8a)==0,"unexpected transition")
   local n=u(0xc704)
-  if u(0xc705)==1 then
-   if boosts==0 then
-    assert(n==returns,"wall moved on a brick")
-    local fastHit=false
-    for i=0,103 do
-     if (last[i]==5 or last[i]==21) and cell(i)==0 then fastHit=true end
-    end
-    assert(fastHit,"boost without a fast brick")
-   end
-   boosts=boosts+1
-  end
-  local speed=(boosts>0 or n>=30) and 7 or 4
+  local jump=returns<29 and boosts>0 and n~=returns
+  local move=n~=returns and (n>=65 or (n>44 and n%2==0)
+    or (n>=20 and n<=44 and (n-20)%3==0)
+    or (n>=8 and n<20 and n%4==0))
+  local speed=(u(0xc705)==1 or n>=29) and 7 or 4
   assert(u(0xc462)==speed,"speed "..n.." frame "..f)
   if u(0xc707)==1 then assert(u(0xc43f)==previousSpeed,"motion tier "..f) end
   previousSpeed=speed
@@ -147,17 +140,15 @@ emu.register_frame_done(function()
     local old=last[i]
     if old and old~=0 and cell(i)==0 then
      earned=earned+points[old]+2*u(0xc706)
-     if old==5 or old==21 then assert(boosts>0,"missed boost") end
+     if old==5 or old==21 then boosts=boosts+1 end
      hits[old]=true
     end
    end
   end
+  assert(u(0xc705)==(boosts>0 and 1 or 0),"fast brick latch "..f)
   if n~=returns then
    assert(score()==earned,"scoring "..score().." expected "..earned.." frame "..f)
-   local expected=returns+1
-   if boosts>0 then expected=math.max(expected,28) end
-   assert(n==expected,"counter "..n)
-   local move=n>=48 or (n>=20 and n%2==0) or (n>=8 and n%4==0)
+   assert(n==(jump and 29 or returns+1),"counter "..n)
    if move then
     phase=phase+1
     for i=13,324 do assert((cell(i)==0)==(last[i-13]==0),"hole "..i) end
@@ -174,7 +165,7 @@ emu.register_frame_done(function()
   if phase==14 and f%5==0 and not captured then m.video:snapshot() captured=true end
   assert(channelTap and played<=phase and played>=phase-1,"started "..played.." advances "..phase)
   if phase==24 and played==24 then
-   assert(n>=48 and boosts>0 and low)
+   assert(n>=65 and boosts>0 and low)
    -- This dial path reaches both fast colors before the end of the test.
    for _,id in ipairs({21,5,13,29}) do assert(hits[id],"missing tier "..id) end
    print("PASS field - 24 advances, 24 enemy sounds, aligned paddle background, video and collision grids, minimum idle polls "..minIdle)

@@ -15,7 +15,7 @@ The following offsets refer to the local arcade program, not a console port.
 | 2F7A and 334C | Bit 1 skips brick tests. Paddle contact clears it before the advance test. |
 | 32D7 through 32F5 | Increment per return. Overflow resumes at 128. Below speed 8, index 3365 by the return count divided by four, capped at index 3. Entries 5, 6, 6, 7 change serve speed 4 at returns 1, 4 and 12. There is no step at 8. |
 | 3315 through 3364 | Below speed 8, the rebound depends on the contact point and return count. The angle steepens on return 4, goes wide on 8 and settles at a middle angle on 12. |
-| 30EF through 314D | Both motion components use the speed byte. With no fast hit, measured travel per update stays near 3.5 pixels from return 12 through 64, including 28 and 30. Breakanoid's 30-return fallback is a tuning choice. |
+| 30EF through 314D | Both motion components use the speed byte. With no fast hit, measured travel per update stays near 3.5 pixels from return 12 through 64, including 28 and 30. Breakanoid's switch at 29 is a tuning choice. |
 | 3369, 2C98 and 2CDD | A brick in the top eight rows sets speed 9. The row table flag begins at index 4, corresponding to arcade coordinates 23 through 30. |
 | 3356 and 2E38 | A return at speed 8 or above raises the count to at least 28 before the advance test. A brick hit alone never moves the board. |
 | 2E58 through 2E6D | Below seven, hold. Below 20, multiples of four. Below 48, even counts. From 48, every return. |
@@ -114,7 +114,7 @@ and ServeSpeed clears ShortBat for the new ball.
 ## Movement and rendering
 
 Breakanoid uses Arkanoid movement and angles with two speeds. Every
-serve starts slow (4). The first blue or orange hit or the 30th paddle
+serve starts slow (4). The first blue or orange hit or the 29th paddle
 return, whichever comes first, switches the ball to fast (7) until loss.
 Green and yellow hits leave speed unchanged. The next movement update
 copies C462 into the ball's speed byte C43F.
@@ -124,11 +124,19 @@ modulo 16. Breakanoid enters MoveProgressive at 23A4 and FixedSpeed
 at 41E2, preserving the stack frame and resuming at 10E6. This keeps
 the native rebound angles without the extra speed on shallow shots.
 
-ContactSpeed sets Boost on a blue or orange hit even if the ball is
-already fast. On the next return AdvanceCounter then raises the wall
-counter to at least 28. The fallback on return 30 leaves Boost clear
-and follows the normal wall schedule. A new serve clears both the latch
-and return count.
+ContactSpeed sets Boost on blue or orange. The ball speeds up on the
+next movement update while the wall stays put until paddle contact.
+NextReturn at 2A0F gives that contact a count of 29 if Boost is set
+and C704 is below 29. Otherwise it increments C704, wrapping 255 to
+128 to stay in the fastest part of the schedule.
+
+AdvanceCounter at 41A8 uses the same path for a jump and a natural 29.
+Both set speed 7 and call March once. Below 65, all other moves come
+from the table at 41CC. The slow moves are 8, 12, 16, 20, 23 and 26.
+After 29, five intervals of three returns end at 32, 35, 38, 41 and
+44. Ten intervals of two end at 46 through 64 on even counts.
+From 65 every paddle return moves the wall. A new serve clears both
+Boost and C704. The player's wall phase survives the loss.
 
 The first ceiling reflection moves each paddle anchor inward four pixels.
 The two 16-pixel sprites overlap by eight pixels in the center, leaving

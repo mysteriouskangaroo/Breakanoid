@@ -15,6 +15,7 @@ Green       equ 13
 Yellow      equ 29
 SlowSpeed   equ 4
 FastSpeed   equ 7
+FastCount   equ 29
 ScoreBank   equ $c680       ; EF79 owner. Only score modes swap C4DF-C4E1.
 OtherRanks  equ $c681       ; five 7-byte records then 3 HUD bytes through C6A6
 Scene       equ $c6a7
@@ -3006,6 +3007,24 @@ DisplayHUD:
     ld hl,$e4c2
     ld de,$ef79
     jp ReadRecord
+
+; HL points to Returns. An early orange or blue hit makes this paddle
+; contact count as 29. Later hits cannot restart the buffer. On overflow
+; stay in the every-return range.
+NextReturn:
+    ld a,(Boost)
+    or a
+    jr z,.increment
+    ld a,(hl)
+    cp FastCount
+    ld a,FastCount
+    ret c
+.increment:
+    ld a,(hl)
+    inc a
+    ret nz
+    ld a,128
+    ret
     assert $ <= $2a21
     if $ < $2a21
         defs $2a21-$,0
@@ -3695,46 +3714,33 @@ PlayerPrompt:
     db $00,$19,$19,$19,$00,$05,$05,$05,$00,$00,$01,$02,$01,$00,$1d,$1d ; 4190
     db $1d,$00,$01,$02,$01,$00,$00,$00 ; 41a0
     assert $ == $41a8
-; Arcade return counter per serve. At overflow continue at 128.
+; The move at 29 starts both paths on the same fast schedule, even
+; if an upper brick selected speed 7 earlier.
 AdvanceCounter:
     ld hl,Returns
-    inc (hl)
-    jr nz,.speed
-    ld (hl),128
-.speed:
-    ; The first fast brick locks speed for this ball. Promote only
-    ; the wall counter, even if the hit came before return four.
-    ld a,(Boost)
-    or a
-    jr z,.fallback
-    ld a,(hl)
-    cp 28
-    jr nc,.test
-    ld (hl),28
-    jr .test
-.fallback:
-    ; Switch once on return 30. Only a fast brick sets Boost and
-    ; brings the wall forward. The return count wraps to 128.
-    ld a,(hl)
-    cp 30
+    call NextReturn
+    ld (hl),a
+    cp FastCount
     jr nz,.test
     ld a,FastSpeed
     ld ($c462),a
+    jp March
 .test:
-    ld a,(hl)
-    cp 7
-    ret c
-    cp 48
+    cp 65
     jp nc,March
-    cp 20
-    jr c,.four
-    and 1
+    ld hl,.moves
+    ld bc,.end-.moves
+    cpir
     ret nz
     jp March
-.four:
-    and 3
-    ret nz
-    jp March
+.moves:
+    db 8,12,16,20,23,26
+    ; Five three-return intervals, then ten two-return intervals.
+    db 32,35,38,41,44
+    db 46,48,50,52,54,56,58,60,62,64
+.end:
+    defs $41e2-$,0
+    assert $ == $41e2
 
 ; Preserve 10CA's stack frame. Bypass the stock +2 to (IX+2) for
 ; shallow angles 6 through 10 modulo 16. Keep motion and collisions.
