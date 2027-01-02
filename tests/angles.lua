@@ -10,7 +10,8 @@ local function w(a,v) mem:write_u8(a,v) end
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(36) end
+ if f==740 then dial:set_value(18) end
+ if f==756 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f==1045 then
   for i=0,51 do w(0xed8b+i,0) end
@@ -38,10 +39,11 @@ emu.register_frame_done(function()
   end
  end
  if pos>=0 and pos<26 then
-  -- The inbound ball travels two pixels to the right before contact.
-  local x=u(0xc43b)-4+pos-2
+  -- Fix the movement phase. Speed 5 alternates three and two pixels.
+  w(0xc442,9)
+  local x=u(0xc43b)-4+pos-3
   w(0xc4a5,228) w(0xc446,228) w(0xc4a6,x) w(0xc447,x)
   w(0xc440,12) w(0xc443,0) w(0xc448,0)
-  w(0xc707,1) w(0xc704,0) w(0xc462,4)
+  w(0xc707,1) w(0xc704,0) w(0xc462,5)
  end
 end)

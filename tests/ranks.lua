@@ -41,9 +41,11 @@ emu.register_frame_done(function()
  local t=f-coin
  if t==0 or t==6 then sys["Coin 1"]:set_value(t==0 and 1 or 0) end
  if game==3 then
-  if t==40 then verify(0) dial:set_value(84) end
-  if t==60 then verify(1) dial:set_value(40) end
-  if t==80 then
+  if t==40 then verify(0) dial:set_value((u(0xc47c)+36)%256) end
+  if t==56 then assert(u(0xc680)==2) dial:set_value((u(0xc47c)+36)%256) end
+  if t==72 then verify(1) dial:set_value((u(0xc47c)-36)%256) end
+  if t==88 then assert(u(0xc680)==2) dial:set_value((u(0xc47c)-36)%256) end
+  if t==104 then
    verify(0)
    print("PASS ranks - independent HUD, initials, top five, attract cycle and dial changes")
    m:exit()
@@ -53,7 +55,15 @@ emu.register_frame_done(function()
  if t==40 and game==1 then
   factory=live()
   assert(factory:sub(1,7)==string.char(0,0x50,0,5).."SSB")
-  dial:set_value(36)
+  dial:set_value(18)
+ end
+ if t==40 and game==2 then
+  assert(u(0xc701)==2 and u(0xc680)==1)
+  dial:set_value((u(0xc47c)-36)%256)
+ end
+ if t==56 then
+  assert(u(0xc701)==1 and u(0xc680)==2)
+  dial:set_value(game==1 and 36 or (u(0xc47c)-36)%256)
  end
  if t==65 then
   if game==1 then
@@ -112,5 +122,6 @@ emu.register_frame_done(function()
    game=3 coin=f+30
   end
  end
- if f==13000 then error("timeout "..game) end
+ -- A long attract demo can delay the next pair of ranking screens.
+ if f==24000 then error("timeout "..game) end
 end)

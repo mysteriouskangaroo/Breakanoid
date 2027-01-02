@@ -18,6 +18,11 @@ World older Arkanoid parent in WolfMAME 0.256 with the original Z80 and MCU.
   CI uses -SkipPackaging and builds the original first. Maintain both
   Ghidra imports using tools/Initialize-Ghidra.ps1 and the anchor lists.
   Reimport replaces the database view. Keep new analysis reproducible.
-- Keep local play isolated using Start-Mame.ps1. Never install or
-  release automatically. Separate scripted checks from manual verification
-  and hardware clearance.
+- Keep local play isolated using Start-Mame.ps1. The owner has given
+  standing approval to replace only the installed Breakanoid variation at
+  C:\games\mame\MAME 0.158 ROMs\arkanoid.zip without a backup. After a
+  successful local variation build and full game tests, copy the exact
+  tested archive there without asking again and verify the installed copy.
+  Keep canonical builds, source-only builds and CI isolated. Never release
+  automatically. Separate scripted checks from manual verification and
+  hardware clearance.

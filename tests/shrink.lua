@@ -19,7 +19,8 @@ local incoming={}
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(36) end
+ if f==740 then dial:set_value(18) end
+ if f==756 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f==1045 then
   for i=0,51 do w(0xed8b+i,0) end
@@ -30,7 +31,7 @@ emu.register_frame_done(function()
   w(0xc4a5,33) w(0xc446,33)
   for i=0xc43d,0xc448 do incoming[i]=u(i) end
  end
- local step=f-1051
+ local step=f-1050
  if step>=0 and step<24 then
   assert(ayTap and soundTap and queued==1)
   local period=0x5d0+16*step
@@ -43,7 +44,7 @@ emu.register_frame_done(function()
   for i,v in pairs(incoming) do w(i,v) end
   w(0xc4a5,33) w(0xc4a6,incoming[0xc447])
  end
- if f==1080 then assert(u(0xc4a5)<=28,"second approach") end
+ if f==1079 then assert(u(0xc4a5)<=28,"second approach") end
  if f==1087 then
   assert(u(0xc4a5)>33 and u(0xc706)==1 and queued==1,"repeat ceiling")
   print("PASS shrink - reversed 24 AY steps, one request across two roof hits")

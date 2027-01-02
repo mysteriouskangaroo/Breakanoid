@@ -22,10 +22,14 @@ local result
 local f=0
 emu.register_frame_done(function()
  f=f+1
+ if f<1180 or f>=1505 then
+  local tile=u(0xe27f)
+  assert(not screen(0xe27f,"NEXT") and not (tile>=16 and tile<=28 and u(0xe23f)==tile+1),"NEXT outside play "..f)
+  assert(u(0xe13e)~=0x9b and u(0xe13e)~=0xa3 and u(0xe13e)~=0xab,"pill outside play "..f)
+ end
  if f==680 then w(0xc4c1,u(0xc4c1)&254) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
- if f==740 then dial:set_value(36) end
- if f==755 then dial:set_value(68) end
+ if f==740 then dial:set_value(68) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f==1500 then w(0xed72,31) w(0xed83,0) end
  if f==1600 or f==1610 then fire:set_value(f==1600 and 1 or 0) end

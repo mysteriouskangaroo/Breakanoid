@@ -27,17 +27,17 @@ local f=0
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 or f==730 or f==736 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
- if f==740 then dial:set_value(36) end
- if f==755 then dial:set_value(68) end
+ if f==740 then dial:set_value(68) end
  if f==780 or f==786 then sys["2 Players Start"]:set_value(f==780 and 1 or 0) end
  if f==1501 then
   w(0xc4c1,u(0xc4c1)&254)
   assert(u(0xed6f)==5 and clock(0xc6cc)>0 and clock(0xc6d2)==0)
   drain()
  end
- if f==1510 then p1=330*6000 end
+ if f==1510 then p1=99*6000 end
  if f==1810 then
-  assert(clock(0xc6cc)==p1 and screen(0xe5e9,"330:00.00") and u(0xef7c)==1)
+  assert(clock(0xc6b0)==18000 and clock(0xc6ba)==0 and screen(0xe2c3,"03:00.00"),"P1 failed lap")
+  assert(clock(0xc6cc)==p1 and screen(0xe5e9,"099:00.00") and u(0xef7c)==1)
  end
  if f>=1850 and f<=1920 then fire:set_value((f-1850)%30<10 and 1 or 0) end
  if f==2950 then
@@ -51,26 +51,31 @@ emu.register_frame_done(function()
   w(0xed72,30)
   drain()
  end
- if f==3100 then p2=75*6000+1234 end
+ if f==3100 then p2=54*6000+1234 end
  if f>=3430 and f<=3500 then fire:set_value((f-3430)%30<10 and 1 or 0) end
  if f==3520 then
+  assert(clock(0xc6b0)==18000 and clock(0xc6ba)==18000 and screen(0xe2c3,"03:00.00"),"P2 failed lap")
   assert(clock(0xc6cc)==p1 and clock(0xc6d2)==p2)
   assert(u(0xef7c)==31 and u(0xef83)==1)
-  assert(screen(0xe5e9,"075:12.34") and screen(0xe5ed,"330:00.00"))
+  assert(screen(0xe5e9,"054:12.34") and screen(0xe5ed,"099:00.00"))
   assert(screen(0xe229,"AAA") and screen(0xe22d,"AAA"))
   m.video:snapshot()
  end
  if f==4300 or f==4306 then sys["Coin 1"]:set_value(f==4300 and 1 or 0) end
  if f==4350 then
-  assert(u(0xc680)==0 and u(0xef7a)==0x50 and screen(0xe4c3,"  5000"))
-  dial:set_value(98)
+  assert(u(0xc701)==1 and u(0xc680)==2 and screen(0xe4c3,"054:12.34") and u(0xef83)==1)
+  dial:set_value((u(0xc47c)+36)%256)
  end
  if f==4370 then
   assert(u(0xc680)==1 and u(0xef7a)==0x10 and screen(0xe4c3,"  1000"))
-  dial:set_value(128)
+  dial:set_value((u(0xc47c)-36)%256)
  end
  if f==4390 then
-  assert(u(0xc680)==2 and screen(0xe4c3,"075:12.34") and u(0xef83)==1)
+  assert(u(0xc680)==2 and screen(0xe4c3,"054:12.34"))
+  dial:set_value((u(0xc47c)-36)%256)
+ end
+ if f==4410 then
+  assert(u(0xc680)==0 and u(0xef7a)==0x50 and screen(0xe4c3,"  5000"))
   print("PASS times - alternating players, separate times, round penalties, fastest first and three banks")
   m:exit()
  end

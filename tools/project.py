@@ -12,42 +12,32 @@ def digest(data):
 
 def check_classic_maps(data, ref):
     # MCU stage directory at 03F7, including the final round. Validate the
-    # actual assembled restoration table against the canonical source build.
+    # 33 assembled packed streams against the canonical source build.
     bases = [int(s,16) for s in """
         bf15 0138 be2b 04cb 0fe0 14d4 16bd 1f42 22ca 297c 300d
         345c 410a 41f4 4e00 5042 548a 5bbf 5cc1 5dab 64f8 66a8
         6839 7403 74ed 75d8 7dae 7f98 871e 8fbe 90a8 9cf4 9ddf
     """.split()]
-    runs = data[0x5042:0x507a] + data[0x548a:0x5494]
-    check(len(runs)==2*len(bases), 'Classic map directory')
+
     for i, base in enumerate(bases):
-        start, count = runs[2*i:2*i+2]
-        check(start+count<=234, f'Classic map bounds {i+1}')
         ptr = int.from_bytes(data[0xfe0+2*i:0xfe2+2*i], 'little')
-        if ptr:
-            grid = bytearray()
-            while True:
-                token = data[ptr]
+        check(ptr and ptr < 0xc000, f'missing packed map {i+1}')
+        grid = bytearray()
+        while True:
+            token = data[ptr]
+            ptr += 1
+            if token == 0x7f:
+                break
+            if token <= 30 or token == 0xff:
+                grid.append(token)
+            else:
+                distance = data[ptr]
                 ptr += 1
-                if token == 0x7f:
-                    break
-                if token <= 30 or token == 0xff:
-                    grid.append(token)
-                else:
-                    distance = data[ptr]
-                    ptr += 1
-                    check(0x83 <= token <= 0xfe and 0 < distance <= len(grid), f'bad span {i+1}')
-                    for _ in range(token & 127):
-                        grid.append(grid[-distance])
-                check(len(grid) <= 234, f'long map {i+1}')
-            check(len(grid) == 234, f'short map {i+1}')
-        else:
-            grid = bytearray(data[base:base+234])
-        if i in (0,12,18,25,29):  # RestoreHead clears the other blank span first.
-            grid[:52] = bytes(52)
-        if i==28:  # RestoreParts clears the last four rows of round 29.
-            grid[182:] = bytes(52)
-        grid[start:start+count] = bytes(count)
+                check(0x83 <= token <= 0xfe and 0 < distance <= len(grid), f'bad span {i+1}')
+                for _ in range(token & 127):
+                    grid.append(grid[-distance])
+            check(len(grid) <= 234, f'long map {i+1}')
+        check(len(grid) == 234, f'short map {i+1}')
         check(grid==ref[base:base+234], f'Classic map {i+1}')
     return len(bases)
 
@@ -68,14 +58,14 @@ def run(out, case, seconds=36):
     return text
 
 def add_prompt_sprites(chips):
-    """Build the white sprite lettering and eight menu border tiles locally."""
+    """Build the prompt, menu, status indicators and the death notice and rotating pills locally."""
     # The rotated sprite hardware reads the right tile first. The native
-    # READY and ON pairs already exist and need no new graphics.
+    # READY pairs already exist and need no new graphics.
     plane = 'a75__03.ic64'
     others = ('a75__04.ic63', 'a75__05.ic62')
     font = chips[plane]
     out = bytearray(font)
-    pairs = {0x38:'GE', 0x3a:'T ', 0x3d:' B', 0x65:'US', 0x7d:' +', 0x80:'20'}
+    pairs = {0x38:'GE', 0x3a:'T '}
     for index, letters in pairs.items():
         offset = 16*index
         for name in (plane, *others):
@@ -85,20 +75,282 @@ def add_prompt_sprites(chips):
             dst = offset + 8*side
             check(all(not any(chips[n][src:src+8]) for n in others), 'font planes')
             out[dst:dst+8] = font[src:src+8]
-    # Left, right, top, bottom and corners in the rotated character grid.
-    for tile, x, y in ((0x73,3,None), (0x9a,4,None), (0x88,None,3), (0x8e,None,4),
-                       (0x76,3,3), (0x81,3,4), (0x94,4,3), (0x99,4,4)):
-        start = 8*tile
-        for name in (plane, *others):
-            check(not any(chips[name][start:start+8]), f'occupied border tile {tile:x}')
-        for col in range(8):
-            for row in range(8):
-                vertical = col == x and (y is None or (row >= y if y == 3 else row <= y))
-                horizontal = row == y and (x is None or (col >= x if x == 3 else col <= x))
-                if vertical or horizontal:
-                    out[start+7-col] |= 1 << (7-row)
     chips[plane] = bytes(out)
-    return {plane: digest(chips[plane])}
+    # Use vacant sprite pairs for the two new capsules.
+    # Pairs are stored in right-to-left column order.
+    planes = (plane, *others)
+    def put_pair(pair, pixels):
+        start = pair * 16
+        for bit, name in enumerate(planes):
+            buf = bytearray(chips[name])
+            blank = 255
+            check(buf[start:start+16] == bytes([blank])*16, f'occupied sprite {pair:x}')
+            for x in range(16):
+                buf[start+15-x] = sum(((pixels[y][x] >> bit) & 1) << (7-y) for y in range(8))
+            chips[name] = bytes(buf)
+
+    # NEXT is a tile overlay, not a sprite. Match the native DrawStage
+    # pattern at playfield columns 19-22, row 28. Palette index zero
+    # is white in all four floor palettes, so clear only the ink bits.
+    for scene, (base, period) in enumerate(((0x186,3),(0x192,4),(0x1a2,4),(0x1b2,4))):
+        for i, char in enumerate("NEXT"):
+            tile = base + 4*((25-19-i) % period)
+            dst = 8*(0x10+4*scene+i)
+            mask = font[8*ord(char):8*ord(char)+8]
+            for name in planes:
+                buf = bytearray(chips[name])
+                check(buf[dst:dst+8] == bytes([255])*8, 'occupied NEXT tile')
+                for offset, ink in enumerate(mask):
+                    buf[dst+offset] = buf[8*tile+offset] & ~ink
+                chips[name] = bytes(buf)
+
+    # White native digits on floor colors. Two bricks and a downward
+    # arrow show returns to the next drop. A snowflake marks frozen returns.
+    def hud_tile(tile, pixels):
+        for bit, name in enumerate(planes):
+            buf = bytearray(chips[name])
+            start = tile * 8
+            check(buf[start:start+8] == bytes([255])*8, f'occupied HUD tile {tile:x}')
+            for x in range(8):
+                buf[start+7-x] = sum(((pixels[y][x] >> bit) & 1) << (7-y) for y in range(8))
+            chips[name] = bytes(buf)
+
+    # The credit selector alone uses these vacant tiles in the second
+    # graphics bank. Each group streams top to bottom, then left to right.
+    # Palette 18h has black, white, orange, cyan, green and red in
+    # slots 0 and 2-6. The same pixels become greys in palette 17h.
+    def menu_strip(base, rows):
+        width = len(rows[0])
+        check(width % 8 == len(rows) % 8 == 0 and
+              all(len(row) == width for row in rows), 'menu tile alignment')
+        for x in range(0, width, 8):
+            for y in range(0, len(rows), 8):
+                hud_tile(base, [row[x:x+8] for row in rows[y:y+8]])
+                base += 1
+        return base
+
+    # Recessed vertical ends and a repeatable center, five tiles tall.
+    bezel = [[0]*24 for _ in range(40)]
+    for y, row in enumerate(bezel):
+        for x in range(24):
+            dx, dy = min(x, 23-x), min(y, 39-y)
+            d = min(dx, dy, dx+dy-4)
+            if d == 0:
+                row[x] = 4
+            if d == 1:
+                row[x] = 2 if y < 3 else 1
+            if d == 3 and dx < 6:
+                row[x] = 3
+    check(menu_strip(0x802, bezel) == 0x811, 'panel borders')
+
+    # Wide, slanted two-tone lettering with wing bars.
+    heading = [[0]*112 for _ in range(8)]
+    glyphs = {
+        'G': (30,33,32,39,33,33,30), 'A': (12,30,33,33,63,33,33),
+        'M': (33,51,45,45,33,33,33), 'E': (63,32,32,62,32,32,63),
+        'S': (31,32,32,30,1,1,62), 'L': (32,32,32,32,32,32,63),
+        'C': (31,32,32,32,32,32,31), 'T': (63,12,12,12,12,12,12),
+    }
+    x = 13
+    for ch in 'GAME SELECT':
+        if ch == ' ':
+            x += 5
+            continue
+        for y, bits in enumerate(glyphs[ch]):
+            for dx in range(6):
+                if bits & (32 >> dx):
+                    col = x + dx + (6-y)//3
+                    for w in (0,1):
+                        heading[y+1][col+w] = 5
+                        heading[y][col+w] = 2 if y < 4 else 4
+        x += 8
+    for y in (1,3,5):
+        for x in range(y+1, 11):
+            heading[y][x] = heading[y][111-x] = 3
+    check(menu_strip(0x811, heading) == 0x81f, 'menu title')
+
+    # Miniature playfields, including a miniature Vaus and ball.
+    def scene():
+        pic = [[0]*48 for _ in range(24)]
+        for x, y in ((1,12), (7,18), (12,9), (32,16), (43,13), (36,3)):
+            pic[y][x] = 2
+        return pic
+
+    def brick(pic, x, y, ink):
+        pic[y][x:x+7] = [2] + [ink]*6
+        pic[y+1][x:x+7] = [ink]*7
+        pic[y+2][x:x+7] = [ink]*6 + [1]
+
+    classic = scene()
+    for row, ink in enumerate((6,3,5)):
+        for column in range(6):
+            if (row, column) not in ((1,3), (2,2), (2,3)):
+                brick(classic, 8*column, 4*row, ink)
+    for y, line in enumerate(('0220000000000000000220',
+                              '6334222222222222224336',
+                              '6334111111111111114336',
+                              '0664222222222222224660')):
+        classic[20+y][7:29] = map(int, line)
+    for i in range(4):
+        classic[18-i][22+i] = 4
+    for i, line in enumerate(('0220','2222','2222','0220')):
+        classic[11+i][26:30] = map(int,line)
+
+    march = [[0]*48 for _ in range(24)]
+    for y, ink in ((0,4), (4,4), (12,5), (16,3)):
+        for x in (0,8,32,40):
+            brick(march,x,y,ink)
+    for x in (16,24):
+        brick(march,x,0,4)
+        brick(march,x,4,4)
+    for top in (8,15):
+        for dx in range(-6,7):
+            yy = top + 4 - abs(dx)*2//3
+            for x in (23+dx,24+dx):
+                for y in range(3):
+                    march[yy+y][x] = 2 if y == 0 else 3
+
+    timer = [[0]*48 for _ in range(24)]
+    for y, width in ((5,11),(9,17),(13,13),(17,8)):
+        for x in range(20-width, 20):
+            timer[y][x] = 4
+            timer[y+1][x] = 2
+    for y in range(24):
+        for x in range(18,44):
+            r = (x-30)**2 + (y-13)**2
+            if r <= 109:
+                timer[y][x] = 2 if r >= 93 else 3 if r >= 68 else 0
+    for y in (0,1):
+        timer[y][27:34] = [3]*7
+    timer[2][29:32] = [2]*3
+    for x,y in ((30,6),(23,13),(30,20),(37,13)):
+        timer[y][x] = 2
+    for i in range(6):
+        timer[13-i][30] = 4
+        timer[13-i][31] = 4
+        timer[13-i][30+i] = 6
+    timer[13][30] = 2
+    for i, pic in enumerate((classic, timer, march)):
+        base = 0xfca + 18*i
+        check(menu_strip(base, pic) == base+18, 'mode preview')
+
+    drop = (0xee,0xee,0x00,0x10,0x7c,0x38,0x10,0x00)
+    ice = (0x24,0xa5,0x66,0x3c,0x66,0xa5,0x24,0x00)
+    masks = [font[8*n:8*n+8][::-1] for n in range(ord('0'),ord('9')+1)]
+    for rows in (drop, ice, (0,)*8):
+        masks.append([sum(((row >> (7-x)) & 1) << (7-y) for y, row in enumerate(rows))
+                      for x in range(8)])
+    # Pack a 5x7 RANK into three tiles. The fourth column remains
+    # actual scrolling floor, just like the gap after the meter.
+    letters = ((30,17,17,30,20,18,17), (14,17,17,31,17,17,17),
+               (17,25,25,21,19,19,17), (17,18,20,24,20,18,17))
+    columns = []
+    for letter in letters:
+        for x in range(5):
+            columns.append(sum(((row >> (4-x)) & 1) << (7-y) for y, row in enumerate(letter)))
+        columns.append(0)
+    rank = [columns[x:x+8] for x in range(0,24,8)]
+    for base, label in ((0x02, 0x724), (0x1c2, 0x754)):
+        for i, mask in enumerate(masks+rank):
+            pixels = [[0 if mask[x] & (128 >> y) else
+                       (1 if base == 0x1c2 else (3 if x%4 >= 2 else 4))
+                       for x in range(8)] for y in range(8)]
+            hud_tile(base+i if i < len(masks) else label+i-len(masks), pixels)
+
+    # Solid vertical slices. Hue changes at speeds 6, 7 and 8.
+    # Within a speed, change shade only where the normal interval
+    # drops to three, two or one returns (ranks 13, 31 and 51).
+    plain = (0x28,0x58,0x5f,0x60,0x64,0x67,0x68,0x7c)
+    start = (0xa0,0xbc,0xbd,0xbe)
+    tick = (0x2d,0x2c,0x85,0xc4,0xc5,0xc6,0xc7,0x5c)
+    ice = (0xda,0x8c,0x8d,0x8e,0x8f,0x90,0x94,0x95)
+    fast = (0x2d,0x85,0x98,0x9c,0x9e,0x9f)
+    rank = (0xdb,0xdc,0xdd,0xde,0xdf)
+    top = (0x84,0x86,0x87,0x88,0x96,0x97,0xc8)
+    for ids in (start, tick, plain, ice, fast, rank, top):
+        for i, tile in enumerate(ids, 1):
+            if ids == fast and i <= 2:
+                continue  # first two speed-7 widths share TickSpan
+            width = round(8*i/len(ids))
+            split = 3 if ids == fast else 6 if ids == top else 8 if ids in (start, tick) else 0
+            pixels = [[(3 if x < split else 4) if x < width else 5
+                       for x in range(8)] for _ in range(8)]
+            if ids in (tick, fast, top):
+                pixels[0][0] = pixels[7][0] = 1
+            if ids in (ice, rank):
+                letter = ('111','100','110','100','100') if ids == ice else (
+                    '1110','1001','1110','1010','1001')
+                for y, row in enumerate(letter, 1):
+                    for x, bit in enumerate(row, 4 if ids == ice else 1):
+                        if bit=='1':
+                            pixels[y][x] = 0
+            hud_tile(0x700+tile, pixels)
+
+    # One 24-pixel brick with BONUS lettering and a bright plus.
+    # Keep the adjacent point value in the full-size floor font.
+    letters = ('65656', '75557', '57775', '55557', '74717', '02720')
+    badge = [[4]*24] + [[5]*24 for _ in range(6)] + [[4]*24]
+    for i, rows in enumerate(letters):
+        for y, mask in enumerate(rows, 1):
+            for x in range(3):
+                if int(mask) & (4 >> x):
+                    badge[y][1+4*i+x] = 2 if i < 5 else 3
+    for k in range(3):
+        hud_tile(0x74c+k, [row[8*k:8*k+8] for row in badge])
+
+    mask = (0x00,0x00,0x44,0x28,0x10,0x28,0x44,0x00)
+    for base in (0x72c,0x75c):
+        pixels = [[0 if mask[y] & (128 >> x) else
+                   (1 if base == 0x75c else (3 if x%4 >= 2 else 4))
+                   for x in range(8)] for y in range(8)]
+        hud_tile(base+2,pixels)
+
+    # Seven free sprite slots beside the nine native explosion pieces.
+    # Narrow white letterforms fit a single line over the board at Y=176.
+    glyphs = {
+        '1':(2,6,2,2,2,2,7), '0':(14,17,19,21,25,17,14),
+        'S':(15,16,16,14,1,1,30), 'P':(30,17,17,30,16,16,16),
+        'E':(31,16,16,30,16,16,31), 'N':(17,25,25,21,19,19,17),
+        'A':(14,17,17,31,17,17,17), 'L':(16,16,16,16,16,16,31),
+        'T':(31,4,4,4,4,4,4), 'Y':(17,17,10,4,4,4,4),
+        'F':(31,16,16,30,16,16,16), 'O':(14,17,17,17,17,17,14),
+        'R':(30,17,17,30,20,18,17), 'D':(30,17,17,17,17,17,30),
+        'H':(17,17,17,31,17,17,17)
+    }
+    notice = [[0]*112 for _ in range(8)]
+    x = 0
+    for ch in '10S PENALTY FOR DEATH':
+        if ch == ' ':
+            x += 2
+            continue
+        width = 3 if ch == '1' else 5
+        for y,row in enumerate(glyphs[ch]):
+            for dx in range(width):
+                notice[y][x+dx] = (row >> (width-1-dx)) & 1
+        x += width+1
+    check(x == 112, 'death notice width')
+    for i in range(7):
+        put_pair(0x3e6+i, [row[16*i:16*i+16] for row in notice])
+
+    # Read the plain back of the supplied L capsule. Both L and S use
+    # these shell colors. Keep its silhouette, end caps and highlights
+    # unchanged while the face and its shadow wrap over the cylinder.
+    def pixel(pair, x, y):
+        return sum(((chips[n][pair*16+15-x] >> (7-y)) & 1) << bit
+                   for bit, n in enumerate(planes))
+    for base, glyph in ((0x3f0, ('111110','110011','111110','110110','110011')),
+                        (0x3f8, ('111111','110000','111110','110000','110000'))):
+        for frame, top in enumerate((1,3,5,6,7,-4,-3,-1)):
+            pixels = [[pixel(0x194, x, y) for x in range(16)] for y in range(8)]
+            for offset, ink in ((1,1),(0,3)):
+                for y, row in enumerate(glyph):
+                    line = top+y+offset
+                    if 0 <= line < 7:
+                        for x, value in enumerate(row):
+                            if value == '1':
+                                pixels[line][5+x+offset] = ink
+            put_pair(base+frame, pixels)
+    return {name: digest(chips[name]) for name in (plane, *others)}
 
 def build(tree, local):
     root = Path('src',tree)

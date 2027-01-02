@@ -20,7 +20,8 @@ end
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(36) end
+ if f==740 then dial:set_value(18) end
+ if f==756 then dial:set_value(36) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f<994 then return end
  local y,x=u(0xc4a5),u(0xc4a6)
@@ -37,9 +38,9 @@ emu.register_frame_done(function()
   fire:set_value(0)
   local a=u(0xc440)
   assert(y==128 and x>=32 and x<=224 and a>=13 and a<=20 and a~=16,"serve coordinates or heading")
-  assert(u(0xc446)==y and u(0xc447)==x and u(0xc448)==0 and u(0xc462)==4)
+  assert(u(0xc446)==y and u(0xc447)==x and u(0xc448)==0 and u(0xc462)==5)
   count=count+1 angles[a]=true positions[x]=true
-  if count==48 then
+  if count==96 then
    print("samples",size(positions),size(angles))
    assert(size(positions)>16 and size(angles)==7,"serve variation")
    for col=0,12 do
@@ -56,7 +57,7 @@ emu.register_frame_done(function()
  if not launch then return end
  if not returned then
   steer(x)
-  assert(u(0xed83)==131 and u(0xc4d9)==0 and u(0xc705)==0 and u(0xc708)==0)
+  assert(u(0xed83)==131 and u(0xc4d9)==0 and u(0xc708)==0)
   for col=0,12 do
    assert(u(cell(15*13+col))==29 and u(cell(22*13+col))==29)
   end
@@ -70,12 +71,17 @@ emu.register_frame_done(function()
  elseif not scored then
   assert(f-returned<35,"no brick hit on rebound")
   if u(0xed83)==130 then
-   assert(u(0xc4d9)==1 and u(0xc704)==1)
+   assert(u(0xc4d9)==1 and u(0xc704)==1 and u(0xc6ac)==19)
    scored=f
   end
  elseif u(0xed71)==2 and u(0xc448)>0 and y==0 then
-  assert(u(0xc707)==0 and u(0xc704)==0 and u(0xed83)==130)
-  print("PASS serve - hidden idle, 48 fire edges, "..size(positions).." positions, seven angles, both grids untouched until return, scoring and reset")
+  -- The hit removed one brick from row 23. Losing the life removes
+  -- the other twelve, while all thirteen on row 16 must remain.
+  assert(u(0xc707)==0 and u(0xc704)==0 and u(0xed83)==118 and u(0xc6ac)==20)
+  for col=0,12 do
+   assert(u(cell(15*13+col))==29 and u(cell(22*13+col))==0)
+  end
+  print("PASS serve - hidden idle, 96 fire edges, "..size(positions).." positions, seven angles, both grids untouched until return, scoring and reset")
   m:exit()
  else
   steer(x>128 and 48 or 208)

@@ -24,9 +24,29 @@ The following offsets refer to the local arcade program, not a console port.
 
 ## Z80 implementation
 
-The selector appears after credit on the existing title screen. The stock
-Start buttons still choose player count. Mode, selection and dial tracking
-use C700-C703. C704-C707 hold the return counter, boost, short paddle and
+CreditPrompt at 92EE keeps the best and credit displays. ShowMenu clears
+rows 2 through 29. ModeLabels sets bit 5 of the board latch shadow at
+C47B. The regular interrupt writes the latch to D008. The second graphics
+bank has the same font and 83 vacant tiles for the selector. The frame
+columns use 802-810, the heading uses 811-81E and the three 48 by 24
+illustrations use FCA-FFF. Card selects palette 18h for color or 17h
+for grey. ResetClocks calls RestoreBank before stock initialization
+so the game regains control of the graphics bank on Start.
+
+C700 holds the game mode. C701 holds the selected option from power-on
+through game over. Only a paid start exits the selector, so the last
+mode played becomes the default until reset. C702 samples the dial for
+12 frames on entry or a change. Then MenuInput accepts a signed movement
+of at least 16 counts including wrap. C703 must sample both Start inputs
+released before a new press can reach the native credit check.
+ResetTip borrows C6B0-C6B3 for the source and destination pointers.
+RevealTip writes one character per menu poll from left to right.
+A 01 byte moves the cursor to row 26 from row 24. A 00 terminator
+leaves the complete description on screen. Changing selection clears
+the old text and restarts the new description. Start is available
+during the reveal.
+
+C704 holds rank. C706 and C707 hold the short paddle and
 brick-contact latch. C708-C709 hold per-player phases and C70A holds a new row.
 No new hardware, CPU or RAM bank is required.
 
@@ -66,13 +86,52 @@ incoming paths rejoin the normal frame at 0997 without a new task.
 
 ## White lettering
 
-Both messages use palette zero and transparent sprite backgrounds. The
-rotated hardware reads the right character of each pair first. During
-local packaging, add_prompt_sprites checks that six pairs are blank in
-all three graphics planes. It assembles the missing pairs in IC64 from
-the supplied white font. The original READY and ON pairs remain in place.
-The title loop at 32FE uses TitleTile to display the original empty space
-at those twelve positions and the eight menu border tiles. Neither message writes playfield tiles.
+GET READY uses palette zero and transparent sprite backgrounds.
+The rotated hardware reads the right character of each pair first.
+During local packaging, add_prompt_sprites checks that two pairs are
+blank in all three graphics planes. It assembles GE and T with a space
+in IC64 from the supplied white font. READY uses the native sprites.
+The title loop at 32FE keeps the reserved positions blank.
+
+At 063C, ReadyStats calls the native lives routine at 2270, then
+initializes the Breakanoid display before the music starts. ResetStats
+clears the rank, short paddle flag, freeze and extra return credit. ServeSpeed still sets
+the speed and starts a new rally after the prompt.
+
+| Bottom columns | Display |
+| --- | --- |
+| 0-4 | One Vaus and the spare count (ED71 minus one) |
+| 5-7 | Compact RANK or a snowflake and the protected returns remaining |
+| 8 | Scrolling floor between the label and the meter |
+| 9-16 | Rank bar with 52 steps and an ice blue fill during Freeze |
+| 17 | Scrolling floor between meter and countdown |
+| 18-20 | White arrow and two white digits |
+| 21-25 | BONUS brick and total extra points per brick up to +90 |
+
+DropDisplay uses the same floor palette for the arrow and both digits.
+The arrow stays white throughout the countdown. HitsLeft supplies the
+number, including the effect of multiball or Freeze.
+
+DrawStats at BE52 uses the eight entries at MeterSteps (54E0).
+Each entry gives the first rank, maximum graphic index, active palette
+and low byte of a tile list. The eight spans cover 4, 8, 8, 8, 6, 6, 5
+and 7 ranks. The four speeds use green, yellow, orange and red. Short ticks
+mark the speed steps at 5, 29 and 46. The first speed change also
+reduces the normal drop interval from five returns to four. Within a
+speed band the fill switches from pen 3 to pen 4 at ranks 13, 31 and
+51 for intervals of three, two and one. Each vertical slice is flat.
+IceSpan has the F unlock at 26 and RankSpan shows R at 41. Some bank 7
+graphics share tile numbers with the background graphics. IsFloor and
+ScrollFloor check bit 2 of the attribute to protect the meter during
+wipes and wall movement.
+C6AD caches the rank with bit 7 set during Freeze.
+InitialMeter invalidates this cache on a board redraw. StatusLabel
+uses columns 5 through 7 for the protected count until it reaches zero.
+ScrollFloor and PaintBackground leave these tiles in place. The floor
+above the spare count at E63D sets the palette for the white digits and label during a wipe.
+HitsLeft at BF49 reads the candidate from NextReturn, scans the same
+thresholds as AdvanceCounter, and takes the larger of the natural wait
+and the unspent multiball interval. During Freeze it returns C70C directly.
 
 ## Wall and points
 
@@ -80,15 +139,16 @@ In the [reference video](https://www.youtube.com/watch?v=fd15kMbw0k8&t=30s)
 the opening has two groups of four full rows with four clear rows between
 them. Around 1:15 the color boundaries stay in place as the bricks descend.
 Around 2:05 the lowest group has about one row of clearance above the bat.
-Breakanoid uses the same spacing on Arkanoid's narrower vertical playfield.
-Row 1 starts at Y=24, row 25 occupies Y=216 through 223, Y=224 through 231
-stays clear and the paddle starts at Y=232.
+Breakanoid keeps the same spacing between bands and allows more room
+above the Vaus. Row 1 starts at Y=24. Row 23 occupies Y=200 through 207.
+The next 24 pixels stay clear of bricks before the paddle at Y=232.
+Falling capsules still reach the native pickup window.
 
 The 13 columns use the native colored brick tiles. The upper 18 rows are
-in the active player's native grid. LowerBase selects the remaining seven
-rows at C710-C76A or C76B-C7C5. Only ordinary bricks with low bits 01
-appear. There is no metal or capsule path for these bricks. The enemy task
-retains its integrity check and sees a zero budget. Breakanoid and Speed Mode both suppress score bonuses and continues. ED83 counts live bricks plus one
+in the active player's native grid. LowerBase selects the remaining five
+rows at C710-C750 or C76B-C7AB. Only ordinary bricks with low bits 01
+appear. Breakanoid uses its own capsule rules and has no metal bricks. The enemy task
+retains its integrity check and sees a zero budget. Breakanoid and Speed Mode both suppress score-based extra lives and continues. ED83 counts live bricks plus one
 to prevent an empty board from ending the round.
 
 | Rows | Tile cell ID | Color | Score in tens | Displayed points |
@@ -96,47 +156,145 @@ to prevent an empty board from ending the round.
 | 1-4 | 21 | Blue | 7 | 70 |
 | 5-8 | 5 | Orange | 5 | 50 |
 | 9-12 | 13 | Green | 3 | 30 |
-| 13-25 | 29 | Yellow | 1 | 10 |
+| 13-23 | 29 | Yellow | 1 | 10 |
 
 The opening fills rows 1-4 and 9-12. Each advance discards the bottom
 row, carries holes down and inserts a new row. The first four incoming
 rows are blank. The next four are blue. March recolors only survivors
 entering rows 5, 9 and 13. ContactSpeed and LowHit use the current value
-when a brick breaks. BrickAward at 87E4 adds two units of ten when
-ShortBat is set. The small Vaus earns 90 for blue, 70 for orange, 50 for
-green and 30 for yellow, including all seven rows of the lower grid.
-LatchShrink calls ShowBonus once to copy BONUS +20 into sprite slots
-4 through 8 at C48D-C4A0. The interrupt copies these to E810-E823 on
-the same schedule as the paddle. The label stays visible during wall
-moves and background changes. The native loss sequence clears the sprites
-and ServeSpeed clears ShortBat for the new ball.
+when a brick breaks. BrickAward at 87E4 adds the permanent bonus in
+units of ten. BrickExtra at 5D10 includes up to two more units for
+ShortBat and limits the total to nine before BrickAward adds the base. Before any
+clears the small Vaus earns 90 for blue, 70 for orange, 50 for
+green and 30 for yellow, including all five rows of the lower grid.
+LatchShrink requests the shrink sound on the first ceiling contact.
+The HUD stays visible and ServeSpeed resets ShortBat on the next life.
+
+## Pills, all clear and loss
+
+OfferDrop runs on actual brick breaks in both grids. NewRally starts
+PillLeft at C6AC at 20 for each life. ChooseDrop at 1F87 skips breaks
+while a pill is in flight. Otherwise every color counts down to zero.
+The break reaching zero releases a pill if it is blue, orange-red or
+green. Yellow holds the counter at zero until the next eligible break.
+Release resets the count to 20. Multiple balls share one count.
+
+Before rank 26 a single ball gets D directly. With more balls the
+counter stays at zero until the next eligible break with a legal type.
+Neither case advances the seed. From rank 26, RollType at 674E runs on release. It advances the seed at C6AA
+with (5 * seed + 83) modulo 256, using bits 2 through 5. Outcomes
+12 through 15 reroll immediately. PillPool at 760C divides the twelve accepted
+values evenly among the types available at release.
+
+| Rank | One ball | Two or three balls |
+| --- | --- | --- |
+| 0-25 | D | Hold the earned pill |
+| 26-40 | F or D | F |
+| 41-52 | R, F or D | R or F |
+
+A released pill keeps its type if a board refill lowers rank before pickup.
+
+DropFrame uses C489 and
+C48D for shadow and pill so the three ball sprites stay independent.
+SpawnDrop enters the native constructor at 52E7. D uses the original
+pairs 1A0-1A7 with palette 15h. R and F use 3F0-3F7 and 3F8-3FF in
+the FF padding at the end of the normal bank. Packaging reads the back
+of the L capsule to retain its shape and highlights, then wraps the
+letters around that shell. R uses the red L palette and F the blue S palette.
+
+All three use the original 5329 rotation, fall, miss and catch tests.
+The initial hold is ten frames. Subsequent frames last seven updates
+except frame five, which lasts fifteen. At 5387 CaughtDrop dispatches
+by the saved base pair C663, independent of the visible rotation.
+D enters the original split routine at 0A19 after a second ball-count check.
+Classic and Speed Mode resume the normal pickup at 538A.
+
+R takes ten from the current rank, floored at zero. SetRank immediately selects the
+corresponding ball speed. It requests laser command 06. F requests gold hit 16h and
+sets C70C to ten even on repeat pickups. CountReturn spends one per
+paddle contact before rank or multiball credit can advance. The tenth
+contact branches to ForceDrop, queues one row and reloads C6AB. Rank
+stays unchanged through that contact. Time between contacts has no
+effect. A new serve resets the counter. On a single ball the next
+normal threshold can be just one return away. At rank 42 the forced
+drop at thaw and the scheduled drop at 43 come on consecutive returns.
+
+The final brick scores at the existing rate. With ED83 at two including
+the reserve, ClearedCount requests sound 10h and EarnLife adds one life
+to ED71, saturating at 255. AddStock at 200B increases the permanent
+bonus by ten up to 90 per player. C6FC and C6FD hold the packed values.
+The high bytes at C6FE and C6FF stay zero in Breakanoid. ResetStock clears
+both balances at game start. Speed Mode uses ChangeStock independently
+for its four-digit laser balance.
+
+LatchShrink forces a HUD refresh on the first ceiling hit. BrickBonus
+calls the same BrickExtra routine as scoring. The label and two digits
+always fit, even at +90 with the short paddle.
+
+The active player's refill state at C6AE or C6AF waits
+for a paddle return. Scrolling and drain cleanup never arm a refill.
+
+BoardReturn at 7E75 changes the waiting state from 1 to 2 on the next
+paddle contact. This takes priority over Freeze and suppresses normal
+advancement for all contacts that frame. After the ball updates, RefillCheck
+at 8FF0 discards any pending drop, halves rank with an unsigned right shift,
+and resets the multiball wait and the active player's row phase. SetRank
+selects speed 5 below 5 and speed 6 at ranks 5 through 26. PlainBricks rebuilds the opening grids,
+ED83 becomes 105, and RepaintBands draws the new bricks and shadows.
+NextScene starts a background change if the target has advanced.
+The small Vaus, pill progress and freeze timer stay in play.
+
+If the last ball drains before the refill return, RallyDrain clears
+that player's pending flag, resets the phase and calls PlainBricks.
+The next serve paints the earned pattern. Otherwise it clears cells in the
+active player's row 23 and adjusts ED83. Rows 1 through 22,
+the player's phase and the other player's board remain intact.
 
 ## Movement and rendering
 
-Breakanoid uses Arkanoid movement and angles with two speeds. Every
-serve starts slow (4). The first blue or orange hit or the 29th paddle
-return, whichever comes first, switches the ball to fast (7) until loss.
-Green and yellow hits leave speed unchanged. The next movement update
-copies C462 into the ball's speed byte C43F.
+Breakanoid uses Arkanoid movement and angles with four speeds.
+SetRank at 50A6 updates both C704 and C462 for each committed return,
+rank reduction and refill. Ranks 0-4 use speed 5, 5-28 use speed 6,
+29-45 use speed 7 and 46-52 use speed 8. The next movement update copies
+C462 into each live ball record, starting at C43F. ContactSpeed at 4E00
+selects only a score for each brick color.
 
 Classic adds 2 to the ball's speed at 10CA for angles 6 through 10
 modulo 16. Breakanoid enters MoveProgressive at 23A4 and FixedSpeed
 at 41E2, preserving the stack frame and resuming at 10E6. This keeps
 the native rebound angles without the extra speed on shallow shots.
 
-ContactSpeed sets Boost on blue or orange. The ball speeds up on the
-next movement update while the wall stays put until paddle contact.
-NextReturn at 2A0F gives that contact a count of 29 if Boost is set
-and C704 is below 29. Otherwise it increments C704, wrapping 255 to
-128 to stay in the fastest part of the schedule.
+NextReturn at 2A0F reads
+the paddle rank and proposes one step up to a maximum of 52.
+AdvanceCounter at 41A8 and HitsLeft share the thresholds at 41CE.
+The wall moves at 5, 9 and 13, then every three ranks through 31,
+every two through 51 and every return at 52.
 
-AdvanceCounter at 41A8 uses the same path for a jump and a natural 29.
-Both set speed 7 and call March once. Below 65, all other moves come
-from the table at 41CC. The slow moves are 8, 12, 16, 20, 23 and 26.
-After 29, five intervals of three returns end at 32, 35, 38, 41 and
-44. Ten intervals of two end at 46 through 64 on even counts.
-From 65 every paddle return moves the wall. A new serve clears both
-Boost and C704. The player's wall phase survives the loss.
+The first speed change coincides with the first wall drop at rank 5.
+Rank 29 falls between drops at 28 and 31. Rank 46 falls between 45
+and 47. The shared SetRank path handles all three cases. An R at rank
+52 takes the player to rank 42 and speed 7. A refill halves the current
+rank, so the maximum becomes 26 and speed 6.
+
+C6AB stores the remaining multiball protection. TakePill sets it to
+five on a split. AdvanceCounter spends one per unfrozen contact down
+to zero and holds the next threshold until the wait expires. QueueMarch
+commits the new rank before RefillWait sets the next interval. Three
+balls get five returns. Two get five below rank 5 and four thereafter.
+A single ball starts each new interval with zero additional protection.
+
+After DetectDrain updates all three slots, DropCost caps C6AB at the
+maximum for the survivors. IntervalStarts uses 5, 13, 31 and 51 for
+the single-ball steps from five to one. Two balls use only the first
+step. This preserves any shorter countdown and covers two misses on
+one frame. HitsLeft takes the larger of the wait and the distance to
+the next threshold, so the display and the wall agree.
+
+A running Freeze still owns the next drop. At maximum
+rank, NextReturn clears carry so both AdvanceCounter and HitsLeft can
+skip the table scan even on frames with three simultaneous contacts.
+FinishReturns handles C70F after ball movement, before the background
+update. A fresh serve resets the rank, speed and extra contacts.
 
 The first ceiling reflection moves each paddle anchor inward four pixels.
 The two 16-pixel sprites overlap by eight pixels in the center, leaving
@@ -152,22 +310,36 @@ to 0740 in steps of 10 hex. The second stays 10 hex higher. Both remain
 at volume 15 for the same 24 ticks. Subsequent roof hits leave the
 sound alone. Classic retains the original rising sweep.
 
+CeilingShade marks both halves of a freshly exposed top-row hole as
+shaded. FirstShadow handles cell 13, where the native neighbor scan
+carries a borrow across its second lookup and misses cell zero.
+It samples the tile directly above the exposed right half.
+
+The stock foreground erase check at 5AB7 excludes E0C6. That address
+holds the right tile of the top-right brick. The first call at 59E9
+now uses EraseBounds to include E0C6 for Breakanoid. This prevents a
+surviving half tile from descending with the wall. The shadow pass and
+the other two modes keep their original bounds.
+
 ShiftLower transfers the last native row to the extension before March
 shifts the top 18 rows. SlideTiles moves all 29 background rows together
-across 26 tile columns. In the 25-row brick area, CopyWall shifts 24
-tile pairs backwards in two passes of 24 LDD instructions. PaintTop
-updates the incoming row and three color boundaries.
+across 26 tile columns. In the 23-row brick area, CopyWall shifts 22
+tile pairs backwards in two passes of 22 LDD instructions. PaintTop
+updates the incoming row and three color boundaries. When a gap enters
+it clears the previous ceiling shadow on exposed tiles below the gap,
+preserving the left border. LowHit tests each tile diagonally up and
+left of the exposed brick halves to restore only their actual shadows.
 
-The four rows behind the Vaus use the same C70B offset as the bricks.
-ScrollFloor moves the bottom three tile pairs down, skipping any spare
-life icon at the destination. SlideTiles reconstructs the row just below
-the bricks from the column base and (C70B + 1) modulo four. This keeps
+The six rows below the wall use the same C70B offset as the bricks.
+ScrollFloor and ShadeFloor move the bottom five tile pairs down, preserving the Vaus,
+spare count, RANK label, meter and counter tiles at the destination. SlideTiles reconstructs the row just below
+the bricks from the column base and (C70B - 1) modulo four. This keeps
 the pattern continuous without copying a discarded brick. ShadeFloor
 keeps the left wall shadow and confines shadows from the bottom bricks
 to the row immediately below them.
 
 LowDispatch uses the native edge mask and bounce handlers below the
-original grid. RestoreLower repaints survivors after a player change
+original grid. It skips brick checks from Y=208 onward. RestoreLower repaints survivors after a player change
 or a lost ball.
 
 After the final column moves, AdvanceSound sends command 14h to the native queue
@@ -175,38 +347,32 @@ at 67AE. The enemy destruction path at 3C94 sends the same command after
 scoring. The wall only requests the effect. The normal paddle sound and
 the rest of the native sound driver remain active.
 
-Some zero-filled spans used for new code are blank cells in Classic
-levels. After the native map copy, RestoreGrid uses the round index
-and StageRuns or LastRuns to clear those cells in RAM. RestoreParts and
-RestoreHead handle a second empty span on rounds 1, 13, 19, 26, 29 and 30. Every
-variation build verifies the resulting 33 maps against the original
-assembly build.
+ExpandGrid restores all 33 packed maps before play. Each variation
+build checks every expanded cell against the canonical source build.
 
 ## Background transitions
 
-ScoreScene reads the active player's packed BCD score at C4D7 or C4DB.
-The display is in tens, so the 10,000 digit is the high nibble of the
-second byte. Add twice the 100,000 digit and take the result modulo four.
-The next digit contributes a multiple of four. Round ED72 stays unchanged.
-DrawScene uses the resulting descriptor at 5629 directly on each serve,
-including after a lost ball or player change during a transition.
+ClearScene converts the active player's permanent packed bonus into a
+pattern. Zero selects blue, 10 selects green, 20 selects the blue maze
+and any value of 30 or higher selects red, including high-byte carries.
+DrawScene selects the descriptor on serve. A final brick starts the
+wait for a refill. The next paddle return starts the transition through
+NextScene at 6855. Red has no further transitions.
 
-After ball and brick contact handling, the call at 0997 checks the wall
-offset C70B against C6A9. A changed offset defers the next dissolve step
-so the column copy has the frame to itself. Classic goes straight to
-the usual paddle update at 0B34.
+After contact handling, the call at 0997 compares C70B with C6A9.
+A wall move defers the next row update. Classic and Speed Mode go
+straight to the usual paddle update at 0B34.
 
-C6A7 holds the background index. C6A8 counts down from 64. For the first
-32 ticks, C6B0-C6C9 supply black tiles 1C2 through 1C5. At the midpoint,
-LoadScene replaces them with the target pattern's 26 column bases and
-palette. The following 32 ticks reveal it. The erasure and incoming row
-paths use the same pattern or black during each half.
+LoadScene writes the new scene into C6A7 and the 26 column bases into
+C6B0-C6C9. Incoming rows and newly exposed holes use that scene. The
+rest of the field changes from top to bottom in 58 ticks. C6A8 counts
+down, with one row painted every other tick. There is no blackout.
 
-The staggered offsets at Scatter advance by seven rows modulo 32 using
-C6AA. Each column visits every logical row once per half. Dissolve
-uses the same scrolling offset across all 29 visible rows. FadeTile
-skips the bricks and life icons and preserves the shadow state when
-changing the palette. The dial, ball, HUD and frame scheduler run as usual.
+WipeStep at 871E checks the next row against all three sprite heights
+at C4A5, C4A9 and C4AD. When any visible ball is within three tile rows, the wipe
+waits and gameplay continues. PaintRow applies the current scroll
+offset to all 26 columns. PaintBackground preserves the shadow state
+and skips surviving bricks, the lives display, label, meter tiles and countdown digits.
 
 ## Independent rankings
 
