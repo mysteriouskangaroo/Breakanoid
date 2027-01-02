@@ -32,7 +32,7 @@ sizes to agree. The build verifies each ZIP member and checks the package
 identity after boot. Generated reports are under each tree's build directory.
 
 Tested variation ZIP SHA-256
-`fd39baaff78428ba4d6f66cc6ba57f4a22f5d399da69c2f75b3f298875fbd677`.
+`89a73381b386effbc80b0478459181ce7b4a6cb6b6e280305722d674cc291b90`.
 
 ## Local emulator results
 
@@ -43,7 +43,7 @@ Other scenarios seed RAM inside the emulator to target specific game states.
 
 | Test | Coverage |
 | --- | --- |
-| menu | Held Start through coin-up, dial wrap, 15-count bump, deliberate 16-count step, settling time, all three illustrated panels, bank switching, stationary text checked character by character across both lines, mode changes, two credits and a fresh 2P Start. Lives, ranks and times check the remembered choices across games. |
+| menu | Held Start through coin-up, dial wrap, 15-count bump, deliberate 16-count step, settling time, Arkanoid, Speed Mode and Breakanoid in that order, bank switching, stationary text checked character by character across both lines, mode changes, two credits and a fresh 2P Start. Lives, ranks and times check the remembered choices across games. |
 | race | Checked all three panel selections, no preview during the opening story or after game over, NEXT on the first two floors, exact floor restoration at the transition, paddle serve, launch and fractional timing, E C D followed by L as the first pill of round two, no score bonus, round transition, life award, final loss on round 2 with 96 minutes added to the completed round and return to attract with continues enabled in the DIP shadow |
 | speedpills | Seeded breaks and catches with enemies held out of the shot lanes. Checked gold and partial silver exclusions, final silver emission, one falling pill, ten paired volleys, floor restoration on expiry, nine shots retained on power change and 19 after the next L, a laser-triggered drop, simultaneous sticky catches, E C L during multiball, NEXT, D skip and refill from two to three |
 | relay | Seeded 099:59.99 and P1 pill position, checked rollover, ten-second penalties for both players, separate clocks, pill previews and P1 balance of 0142 on return |
@@ -55,12 +55,12 @@ Other scenarios seed RAM inside the emulator to target specific game states.
 | bosscost | Lost the final life at 02:55 in round 33. Checked the notice, capped time, ending and ALL |
 | finish | Seeded a round 32 clear and signalled the boss defeat through ECFD after manual launch. Checked that the boss and ending have no preview, the clock through the native ending, unpenalized time and ALL on the table |
 | smoke | Attract, credit, stock paddle serve, 78 bricks including silver, first hit and score |
-| serve | Waited beyond normal launch, varied the timing of 96 fire presses by rearming the hold and hiding the sprite between samples. Saw 56 horizontal positions and all seven headings. The last ball crossed two seeded rows in the upper and lower grids without contact, scored after its first return and reset on loss. |
+| serve | Waited beyond normal launch, varied the timing of 96 fire presses by rearming the hold and hiding the sprite between samples. Saw 65 horizontal positions and all seven headings. The last ball crossed two seeded rows in the upper and lower grids without contact, scored after its first return and reset on loss. |
 | pills | Counted two complete 20-brick intervals. Triple changed 2 to 5 and preserved 5 and 10. Checked the actual drop on returns 5 and 10. Verified yellow in both grids, a deferred release on green, immediate orange-red release on break 20 and a paused count during flight. Checked native rotation timing across all eight frames, shadows, no short paddle text with three balls and a pill active, D trajectories, R and F during multiball, no D with two or three balls, laser and gold sound requests, 600 idle frames without consuming Freeze, three simultaneous contacts, a second pickup resetting both counts to ten and a drop on thaw, rank cap, D alone at 25, a held drop during multiball until F unlocks at 26 and the R cutoff at 40 and 41 with one and two balls |
 | multi | Ten sets of three simultaneous contacts produced six moves and six sounds. Verified five returns with three balls, four with two from rank 5, higher and lower balances across losses, simultaneous drains, all interval boundaries, ten protected returns at rank 28, speed changes at 29 and 46 across three balls, an interrupted wait and fastest drops with two balls then one |
 | clear | Broke the last brick in each grid, including with a short Vaus. Checked three life awards and 1UP requests, cumulative +10 through +30, next-life persistence, combined +40 and +50 while short, uninterrupted rank and countdown and no award for scrolling or loss. Confirmed all 104 bricks and every gap on the next return, rank 52 to 26, 46 to 23 and 25 to 12 on three simultaneous frozen contacts |
 | corner | Cleared both blue corner stacks, checked ceiling shading and the first brick shadow before and after removal, checked both tiles after each hit, the neighboring column, the score and all four holes after a wall drop |
-| field | Dial selection, white GET READY sprites over intact tiles, 104 ordinary bricks, four-row spacing, all four scoring colors, 27 advances with 27 enemy sound commands queued and accepted by the driver, all 299 screen cells versus RAM on every advance, removed bricks, incoming bands, speeds, no Classic power-ups or enemies |
+| field | Dial selection, white GET READY sprites over intact tiles, 104 ordinary bricks, four-row spacing, all four scoring colors, 24 advances with 24 enemy sound commands queued and accepted by the driver, all 299 screen cells versus RAM on every advance, removed bricks, incoming bands, speeds, no Classic power-ups or enemies |
 | doubles | Two credits, GET READY with lives, rank, countdown and player numbers on both first turns, manual serves for both players, first player board restoration and seeded +40 and +20 bonuses on their respective turns |
 | lives | Seeded DIP shadow with five lives and continue enabled. Breakanoid showed one Vaus and spare counts 2, 1 and 0 with a gap before RANK, exhausted three lives, returned to attract and started Classic with five lives and silver restored |
 | speed | Repeated incoming paddle contacts without a brick. Checked the countdown and meter through 80 returns, speed 5 through rank 4, speed 6 at 5, speed 7 at 29, R at 41 and speed 8 at 46, the fixed drop sequence, white arrow, both floor gaps and repeated drops while rank stayed at 52 |
@@ -78,7 +78,7 @@ Other scenarios seed RAM inside the emulator to target specific game states.
 A separate idle check waited over two minutes without fire in Breakanoid.
 At frame 8,400 all 104 bricks and three lives remained and the sprite was
 hidden. A fire press launched the ball at Y 128 on the next frame.
-The variation Ghidra import applied 317 anchors. Start-Mame.ps1
+The variation Ghidra import applied 318 anchors. Start-Mame.ps1
 also passed its isolated smoke test.
 
 A local endurance check held the ball in play for 10,800 active frames
@@ -127,7 +127,7 @@ the sum of destroyed bricks by color at every return.
 The field test monitors C435 reads in the idle loop at 03C5. Each
 completed polling iteration takes 29 cycles. The test requires at least
 100 polls per measured play frame, roughly 2.9% of the frame, and records
-the minimum in game-tests.json. The field minimum was 613 polls. The simultaneous three-ball test recorded a minimum of 117 polls during the ten groups of hits. It also checks C462 and the ball's
+the minimum in game-tests.json. The field minimum was 626 polls. The simultaneous three-ball test recorded a minimum of 113 polls during the ten groups of hits. It also checks C462 and the ball's
 movement byte on the following update. These measurements cover the scripted trajectories.
 
 A local Z80 check ran ChooseDrop with all 256 seeds, six representative
@@ -140,7 +140,7 @@ checks covering both paddle sizes, three floor font palettes and all
 multiples of ten from zero to 90 before the small Vaus bonus.
 
 The installed MAME copy matched the tested archive before and after
-repeating menu, corner, pills, fade, colors, clear, speed, field, multi, speedpills and smoke against that copy.
+repeating menu, lives, race, times, field and smoke against that copy.
 
 ## Limits
 

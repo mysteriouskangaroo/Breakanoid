@@ -2,7 +2,7 @@
 0154 StopClock Pause both clocks until the active player releases the next serve.
 0159 PlayerClock Select the active player's six-byte timer and pill cursor.
 0166 RoundLife Add one spare on each Speed Mode transition to another board.
-017a SelectRules Use Classic game rules for Speed Mode.
+017a SelectRules Only row 2 uses progressive game rules.
 0182 EndSession Disarm the race before the native attract reset.
 0193 LifePolicy Suppress the score bonus during a race.
 019b ContinueGate Force bit zero high for Speed Mode even with continues enabled.
@@ -20,7 +20,7 @@
 0fe0 MapDirectory Pointers for 33 packed stage layouts in round order.
 1022 ExpandGrid Expand packed layouts into the active grid before native silver conversion.
 105f ResetClocks Clear both players' timing and pill state for one shared mode selection.
-1081 NewLap Reset the next lap and preserve the completed time including its fractional remainder.
+107f NewLap Reset the next lap and preserve the completed time including its fractional remainder.
 14d4 NearRoof Leave the stock speed floor to Classic.
 14e1 ShrinkPaddle Move each anchor inward four pixels once per ball for a 24-pixel Vaus.
 1506 TickClock Accumulate exact video periods in units of 1/625 centisecond.
@@ -146,6 +146,7 @@
 6784 LossLimit Find the single-ball maximum by rank. Stop at four for two balls.
 6839 WipeFrame Advance an active wipe when the wall is stationary.
 6855 NextScene Begin a 58-tick wipe on refill unless already red.
+6864 PanelBank Translate the panel order to existing records. Classic 0, Speed 2, Breakanoid 1.
 686d MenuTile Keep the GE and T halves out of the attract logo.
 687d RestoreBank Leave the menu graphics bank before resetting game supplies.
 6885 RevealTip Expose one more letter per menu poll until the zero terminator.
@@ -204,7 +205,7 @@
 90e1 PlayState Inspect loss, live bricks or the final boss.
 911b EntryDispatch Display the qualifying time or mode-specific score.
 9128 ShadeFloor Restore the left wall shadow and shade the first row below surviving yellow bricks.
-92f4 ModeLabels Enable the second graphics bank for three mode cards.
+92f4 ModeLabels Draw Arkanoid, Speed Mode and Breakanoid in order using the second graphics bank.
 9cf4 ShiftLower Discard the last row and import the last native row.
 9d26 RefillBalls Promote a live ball if needed. Split one or add only the missing third ball.
 9d7b ShadowFree Reserve slot 2 during Vaus changes, expansion and laser activity.
@@ -255,7 +256,7 @@ c6d8 TimeRows Five seven-byte records parked while a score bank is active.
 c6fb DialDelay Resample the dial for twelve frames after entry or a change.
 c6fc Stock Low decimal bytes for P1 and P2 followed by high bytes. Laser in Speed Mode or brick bonus in Breakanoid.
 c700 Mode Zero for Classic and one for Breakanoid.
-c701 Choice Last started mode between credits. During selection only the dial can change it.
+c701 Choice Remembered selector row. Classic 0, Speed 1, Breakanoid 2.
 c702 PrevDial Stable dial reference for modular travel.
 c703 LastStart Previous active-low Start inputs. Require both released before accepting a press.
 c704 Returns Paddle rank for this life. Saturate at 52 even while the wall keeps moving.

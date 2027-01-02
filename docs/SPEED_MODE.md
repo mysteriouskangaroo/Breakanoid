@@ -2,13 +2,15 @@
 
 ## Selection and player state
 
-The title loop polls MenuInput at 9333. The first nonzero dial delta
-moves one position. Continuous motion repeats after a short delay.
-Highlight outlines the selection using eight originally blank IC64 tiles.
-MenuTile suppresses those slots when drawing the logo. The original start
-inputs still select player count.
+The title loop polls MenuInput at 9333. The panel order is Arkanoid,
+Speed Mode, Breakanoid. A deliberate turn of at least 16 dial counts
+changes the selection after the dial settles. Each change restarts
+the description and requires a fresh Start press. Both players use
+the chosen mode. Later credits remember it until reset.
 
-Choice at C701 selects the record bank and is shared for the game.
+Choice at C701 holds the panel index. Speed Mode uses panel 1 and
+retains record bank 2 through PanelBank. ResetClocks sets Race for
+panel 1 only.
 SelectRules maps both Arkanoid and Speed Mode to Mode 0, retaining native
 stage initialization, enemies, collision, rebound angles, acceleration
 and first-turn story. ResetClocks at the 9373 call site initializes Race

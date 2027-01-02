@@ -55,14 +55,14 @@ emu.register_frame_done(function()
  end
  if f==760 then dial:set_value(16) end
  if f==764 then dial:set_value(48) end
- if f>=762 and f<=815 then selected(1,f-762) end
+ if f>=762 and f<=815 then selected(1,f-761) end
  if f==813 then m.video:snapshot() end
  if f==840 then selected(1,79) assert(u(0xc432)==2) end
  if f==852 then dial:set_value(68) end
- if f>=854 and f<=900 then selected(2,f-853) end
+ if f>=854 and f<=900 then selected(2,f-854) end
  if f==900 then m.video:snapshot() end
  if f==910 then dial:set_value(48) end
- if f>=912 and f<=960 then selected(1,f-912) end
+ if f>=912 and f<=960 then selected(1,f-911) end
  if f==1357 then
   assert(u(0xc432)==2,"credit consumed")
   selected(1,446)

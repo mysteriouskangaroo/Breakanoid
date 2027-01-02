@@ -16,7 +16,7 @@ Insert a credit (5 by default) after the hardware check. The selected
 game has a full-color illustration and a yellow name. The other two
 panels are grey. After reset the first choice is **Arkanoid**. Later
 credits open on the last game you started. Turn the dial deliberately
-to select **Arkanoid**, **Breakanoid** or **Speed Mode**. A short
+to select **Arkanoid**, **Speed Mode** or **Breakanoid**. A short
 description appears from left to right below the panels and stays
 visible until you change games.
 

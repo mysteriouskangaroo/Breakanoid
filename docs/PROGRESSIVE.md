@@ -33,8 +33,10 @@ illustrations use FCA-FFF. Card selects palette 18h for color or 17h
 for grey. ResetClocks calls RestoreBank before stock initialization
 so the game regains control of the graphics bank on Start.
 
-C700 holds the game mode. C701 holds the selected option from power-on
-through game over. Only a paid start exits the selector, so the last
+C700 selects Classic or progressive rules. C701 remembers the panel
+index through game over. Arkanoid is 0, Speed Mode is 1 and Breakanoid
+is 2. PanelBank converts those indices to record banks 0, 2 and 1.
+The card labels, graphics and descriptions use the panel index directly. Only a paid start exits the selector, so the last
 mode played becomes the default until reset. C702 samples the dial for
 12 frames on entry or a change. Then MenuInput accepts a signed movement
 of at least 16 counts including wrap. C703 must sample both Start inputs
