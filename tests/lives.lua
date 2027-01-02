@@ -14,8 +14,7 @@ emu.register_frame_done(function()
  if f>=995 then fire:set_value(not finished and f%30<4 and 1 or 0) end
  if f==680 then mem:write_u8(0xc4c1,u(0xc4c1) & 0xde) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f>=994 and not finished then
   assert(u(0xed71)<=3 and (u(0xc4c1)&0x21)==0,"DIP or life count")
@@ -38,10 +37,10 @@ emu.register_frame_done(function()
  if finished then
   local t=f-restart
   if t==0 or t==6 then sys["Coin 1"]:set_value(t==0 and 1 or 0) end
-  if t==50 then assert(u(0xc701)==2 and u(0xe6a2)==0xc0,"remember Breakanoid") end
-  if t==60 then assert(u(0xc701)==2) dial:set_value((u(0xc47c)-36)%256) end
+  if t==30 then assert(u(0xc701)==4 and u(0xe6a6)==0xc0,"remember Breakanoid") end
+  if t==32 or t==46 or t==60 then assert(u(0xc701)==4-(t-32)//14) dial:set_value((u(0xc47c)-36)%256) end
   if t==76 then assert(u(0xc701)==1) dial:set_value((u(0xc47c)-36)%256) end
-  if t==90 then assert(u(0xc701)==0 and u(0xe68a)==0xc0) end
+  if t==90 then assert(u(0xc701)==0 and u(0xe70a)==0xc0) end
   if t==100 or t==106 then sys["1 Player Start"]:set_value(t==100 and 1 or 0) end
   if t==770 then
    assert(u(0xc700)==0 and u(0xed71)==5 and u(0xedbf)==7 and u(0xed83)==78)

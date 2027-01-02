@@ -27,15 +27,17 @@ The following offsets refer to the local arcade program, not a console port.
 CreditPrompt at 92EE keeps the best and credit displays. ShowMenu clears
 rows 2 through 29. ModeLabels sets bit 5 of the board latch shadow at
 C47B. The regular interrupt writes the latch to D008. The second graphics
-bank has the same font and 83 vacant tiles for the selector. The frame
-columns use 802-810, the heading uses 811-81E and the three 48 by 24
-illustrations use FCA-FFF. Card selects palette 18h for color or 17h
-for grey. ResetClocks calls RestoreBank before stock initialization
-so the game regains control of the graphics bank on Start.
+bank has 189 menu tiles. The frame columns use 802-810 and the heading
+uses 811-81E. Sixty icon tiles and 100 name tiles use vacant pairs
+in banks E and F. Four 12 by 6 cards sit above a 22 by 4 Breakanoid
+card. Blank rows separate the frames, heading and text. Card selects
+palette 18h for color or 17h for grey. ResetClocks calls RestoreBank
+before stock initialization so the game regains control of the
+graphics bank on Start.
 
-C700 selects Classic or progressive rules. C701 remembers the panel
-index through game over. Arkanoid is 0, Speed Mode is 1 and Breakanoid
-is 2. PanelBank converts those indices to record banks 0, 2 and 1.
+C700 enables the marching wall only for panel 4. C701 remembers the
+panel index through game over. PanelBank translates the five cards
+to record banks 0, 2, 3, 4 and 1.
 The card labels, graphics and descriptions use the panel index directly. Only a paid start exits the selector, so the last
 mode played becomes the default until reset. C702 samples the dial for
 12 frames on entry or a change. Then MenuInput accepts a signed movement
@@ -93,7 +95,13 @@ The rotated hardware reads the right character of each pair first.
 During local packaging, add_prompt_sprites checks that two pairs are
 blank in all three graphics planes. It assembles GE and T with a space
 in IC64 from the supplied white font. READY uses the native sprites.
-The title loop at 32FE keeps the reserved positions blank.
+The title loop at 32FE keeps the reserved positions blank. MaskVariety
+at 33BD also hides 32 formerly empty logo tiles now used by VARIETY.
+Packaging checks that the cells are empty in all three input planes and
+that their IDs match the rows scanned by the mask. At 332B the World
+title path calls DrawVariety to draw the two 16-tile strips below the
+logo and returns with DE pointing to the centered TAITO COW credit.
+The World selector at BFFF must be 33 for this layout.
 
 At 063C, ReadyStats calls the native lives routine at 2270, then
 initializes the Breakanoid display before the music starts. ResetStats
@@ -148,7 +156,7 @@ Falling capsules still reach the native pickup window.
 
 The 13 columns use the native colored brick tiles. The upper 18 rows are
 in the active player's native grid. LowerBase selects the remaining five
-rows at C710-C750 or C76B-C7AB. Only ordinary bricks with low bits 01
+rows at C710-C750 or C777-C7B7. Only ordinary bricks with low bits 01
 appear. Breakanoid uses its own capsule rules and has no metal bricks. The enemy task
 retains its integrity check and sees a zero budget. Breakanoid and Speed Mode both suppress score-based extra lives and continues. ED83 counts live bricks plus one
 to prevent an empty board from ending the round.
@@ -181,17 +189,25 @@ The break reaching zero releases a pill if it is blue, orange-red or
 green. Yellow holds the counter at zero until the next eligible break.
 Release resets the count to 15. Multiple balls share one count.
 
-Before rank 26 one or two balls get D directly. With three balls the
-counter stays at zero until the next eligible break with a legal type.
-Neither case advances the seed. From rank 26, RollType at 674E runs on release. It advances the seed at C6AA
+Below rank 26, award D only with a single ball and InRally at 1.
+SoloDrain at B385 checks the active flags before and after DetectDrain.
+A transition from two or three balls to one sets C707 to 2. Brick
+collisions and the count toward 15 continue. PillPool holds a ready pill
+at zero without using a seed. StartRally at B3B1 preserves the hold on
+ordinary returns and all-clear refills. Only a committed wall drop in
+FinishReturns calls SoloMarch at B3BB, restoring C707 to 1. This includes
+a drop on thaw. A fresh serve clears C707 and resets the interval.
+
+Rank 26 opens the full pool immediately, even with a held pill.
+RollType at 674E runs on release. It advances the seed at C6AA
 with (5 * seed + 83) modulo 256, using bits 2 through 5. Outcomes
 12 through 15 reroll immediately. PillPool at 760C divides the twelve accepted
 values evenly among the types available at release.
 
-| Rank | One or two balls | Three balls |
-| --- | --- | --- |
-| 0-25 | D | Hold the earned pill |
-| 26-52 | R, F or D | R or F |
+| Rank | One ball | Two balls | Three balls |
+| --- | --- | --- | --- |
+| 0-25 | D after any wait ends | Hold | Hold |
+| 26-52 | R, F or D | R, F or D | R or F |
 
 A released pill keeps its type if a board refill lowers rank before pickup.
 
@@ -223,12 +239,21 @@ normal threshold can be just one return away. At rank 42 the forced
 drop at thaw and the scheduled drop at 43 come on consecutive returns.
 
 The final brick scores at the existing rate. With ED83 at two including
-the reserve, ClearedCount requests sound 10h and EarnLife adds one life
-to ED71, saturating at 255. AddStock at 200B increases the permanent
-bonus by 30 up to 90 per player. C6FC and C6FD hold the packed values.
+the reserve, ClearedCount calls EarnLife. AddStock at 200B returns the
+new permanent bonus. Values 30h and 60h add one life to ED71 and request
+10h. At 90h the third and subsequent clears request 1Eh instead.
+The bonus survives drains, so spending a life never reopens either award.
+The temporary short-paddle bonus does not affect this decision.
+C6FC and C6FD hold the per-player packed values.
 The high bytes at C6FE and C6FF stay zero in Breakanoid. ResetStock clears
 both balances at game start. Speed Mode uses ChangeStock independently
 for its four-digit laser balance.
+
+EffectGate at 22FC replaces the three-byte command limit at 65FE.
+IDs below 1Eh use the original table. Only Breakanoid accepts 1Eh.
+The native priority check at 6638 accepts ClearVoice at 252F over a
+wall sound. The two-tone ping runs for 22 ticks with a decaying overtone.
+The native driver handles mixing and cutoff.
 
 LatchShrink forces a HUD refresh on the first ceiling hit. BrickBonus
 calls the same BrickExtra routine as scoring. The label and two digits
@@ -255,13 +280,13 @@ the player's phase and the other player's board survive that cleanup.
 
 After the explosion at 0EE4, LossBurst checks for a remaining life before
 the player swap. LowOccupied rejects any survivor in the lower grid.
-LossDepth first checks row 18 and then counts distinct columns occupied
-anywhere in rows 12 through 17. Seven columns put the median at or below
-the opening wall's lower edge on screen. Empty columns count as depth zero.
-If neither stop applies, March advances the usual four-blank, four-filled
-sequence with its sound. The task yields for 12 frames and checks again.
-The lower grid stays empty because row 18 stops the next step. No new
-RAM state is needed. A pending all-clear has already restored all 13
+LossDepth checks every cell from row 12 through 18 before each step.
+The first survivor anywhere in that span ends the penalty, including
+a single yellow below an empty row 12. Otherwise March advances the
+usual four-blank, four-filled sequence with its sound. The task yields
+for 12 frames and checks again. No step can move a brick into yellow.
+The lower grid needs only the initial check since no step can reach it.
+A pending all-clear has already restored all 13
 columns at row 12. Classic returns after the explosion and Speed Mode
 retains its FinalCost path.
 
@@ -361,8 +386,24 @@ keeps the left wall shadow and confines shadows from the bottom bricks
 to the row immediately below them.
 
 LowDispatch uses the native edge mask and bounce handlers below the
-original grid. It skips brick checks from Y=208 onward. RestoreLower repaints survivors after a player change
-or a lost ball.
+original grid. On a simultaneous horizontal and vertical crossing,
+LowCorner probes the row crossed in the old column and the column
+crossed in the old row. CheckFace routes each independently at Y=168.
+Only if both faces are empty does it try the diagonal. A ball leaving
+row 23 can still touch that row's side on the same update. At Y=216
+and below on screen, neither sample can touch the wall. LowDispatch
+uses the original position-save tail directly in that area. RestoreLower
+repaints survivors after a player change or a lost ball.
+
+A downward miss at 583F calls YellowFoot at B932. The rotated sprite
+covers five pixels across and four down. Its bottom edge has pixels at
+X+1 through X+3. The native test at the sprite origin can miss the left
+edge of a brick for the entire flight. When the bottom edge is in a
+yellow row (Y+3 from 120 through 207), CheckFace tries X+3, Y+3 once.
+A hit uses the same grid, scoring, erase and vertical bounce at 5776.
+A normal face or corner hit bypasses the retry, so there is no second
+award. Upward flight and the other modes keep their original result.
+The first incoming Breakanoid serve still skips brick tests.
 
 After the final column moves, AdvanceSound sends command 14h to the native queue
 at 67AE. The enemy destruction path at 3C94 sends the same command after
@@ -387,14 +428,13 @@ straight to the usual paddle update at 0B34.
 
 LoadScene writes the new scene into C6A7 and the 26 column bases into
 C6B0-C6C9. Incoming rows and newly exposed holes use that scene. The
-rest of the field changes from top to bottom in 58 ticks. C6A8 counts
-down, with one row painted every other tick. There is no blackout.
-
-WipeStep at 871E checks the next row against all three sprite heights
-at C4A5, C4A9 and C4AD. When any visible ball is within three tile rows, the wipe
-waits and gameplay continues. PaintRow applies the current scroll
-offset to all 26 columns. PaintBackground preserves the shadow state
-and skips surviving bricks, the lives display, label, meter tiles and countdown digits.
+rest of the field changes from top to bottom in 15 updates. C6A8 counts
+remaining tile rows from 29 to zero. WipeStep at 871E paints two rows
+per update, finishing with the HUD row alone. The ball sprites stay in
+front and have no effect on the sweep. Balls caught between the new
+bands remain active. PaintRow applies the current scroll offset to all
+26 columns. PaintBackground preserves the shadow state and skips
+surviving bricks, the lives display, label, meter tiles and countdown digits.
 
 ## Independent rankings
 
@@ -412,9 +452,12 @@ when the menu choice changes, before the Start buttons are checked.
 The active game keeps its bank through both players and initials entry.
 Clearing Mode on return to attract leaves the bank identity intact.
 
-FirstRanks and NextRanks cycle all three tables with the original credit
+FirstRanks and NextRanks cycle all five tables with the original credit
 poll between frames. RankHead labels each table and initials prompt.
+The fifth card and both ranking screens use SUPER BREAKANOID on the
+first line and PROGRESSIVE on the second. ProgressRank draws the two
+strings at rows 4 and 6 during initials or 14 and 16 in attract mode.
 RankColumns shifts the Breakanoid scores three tiles toward the initials.
 RankRounds and EntryScore skip the round numbers and the initials screen
 omits the round footer. The record format stays the same in both banks.
-Records last for the powered session. See [Speed Mode](SPEED_MODE.md) for the third bank and the shared map loader.
+Records last for the powered session. See [Speed Mode](SPEED_MODE.md) for the timing rules and [Tournament](TOURNAMENT.md) for the bank layout and shared map loader.

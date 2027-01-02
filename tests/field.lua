@@ -125,12 +125,12 @@ local frozen=0
 emu.register_frame_done(function()
  f=f+1
  -- Use a single-ball path through all four colors and the row-23 limit.
+ -- The launch frame seeds the route through all four scoring colors.
  if f==1048 or f==1052 then fire:set_value(f==1048 and 1 or 0) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
- if f==765 then
-  assert(u(0xe6a2)==0xc0 and u(0xc701)==2)
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
+ if f==777 then
+  assert(u(0xe6a6)==0xc0 and u(0xc701)==4)
   m.video:snapshot()
  end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
@@ -211,7 +211,7 @@ emu.register_frame_done(function()
     or n==5 or n==9 or n==13)
   local speed=n>=46 and 8 or n>=29 and 7 or n>=5 and 6 or 5
   assert(u(0xc462)==speed,"speed "..n.." frame "..f)
-  if u(0xc707)==1 then assert(u(0xc43f)==(reduced and speed or previousSpeed),"motion tier "..f) end
+  if u(0xc707)~=0 then assert(u(0xc43f)==(reduced and speed or previousSpeed),"motion tier "..f) end
   previousSpeed=speed
   if not advanced then
    for i=0,298 do

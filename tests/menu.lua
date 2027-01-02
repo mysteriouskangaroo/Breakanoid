@@ -15,24 +15,32 @@ local f=0
 local tips={
  {" 33 ROUNDS. BEAT DOH. ",""},
  {"   RACE THE CLOCK.","    +10S PER MISS."},
- {"  BRICKS MARCH DOWN.","CLEAR ALL FOR A LIFE."}
+ {" 32 TOURNAMENT BOARDS."," CLASSIC RULES APPLY."},
+ {" RACE THE TOURNAMENT.","    +10S PER MISS."},
+ {"  BRICKS MARCH DOWN.","1UP ON FIRST 2 CLEARS"}
 }
 local function selected(i,age)
- assert(u(0xc701)==i and u(0xc680)==({0,2,1})[i+1],"choice "..f)
+ assert(u(0xc701)==i and u(0xc680)==({0,2,3,4,1})[i+1],"choice "..f)
  assert(u(0xc47b)&32~=0,"selector bank")
  for x=0,13 do assert(u(0xe587-x*64)==0x11+x,"heading") end
- for n,name in ipairs({"ARKANOID","SPEED MODE","BREAKANOID"}) do
+ local artwork={8,10,16,18,56,58,64,66,72,74,104,106,112,114,120,122,124,126,152,160,162,168,170,172,174,176,178,184,186,216}
+ local labels={16,18,24,26,32,34,40,42,72,74,80,82,88,90,92,96,98,128,130,136,138,140,142,144,152,192,194,196,200,202,204,206,208,210,212,214,216,218,220,222,224,226,228,230,232,234,236,238,240,242}
+ for n,p in ipairs({0xe70a,0xe38a,0xe718,0xe398,0xe6a6}) do
   local on=n==i+1
-  local p=0xe68a+(n-1)*12
   assert(u(p)==(on and 0xc0 or 0xb8) and u(p+1)==2,"frame "..n)
-  assert(screen(p-635,name) and u(p-636)==(on and 16 or 184),"name "..n)
-  for x=0,5 do
-   for y=0,2 do
-    local cell=p-126-64*x+2*y
-    assert(u(cell)==(on and 0xc7 or 0xbf),"art palette")
-    assert(u(cell+1)==0xca+18*(n-1)+3*x+y,"art tile")
+  for x=0,9 do
+   for y=0,1 do
+    if x<6 then
+     local cell=p-190-64*x+2*y
+     assert(u(cell)==(on and 0xc6 or 0xbe) and u(cell+1)==artwork[6*(n-1)+x+1]+y,"art "..n)
+    end
+    local label=p-(n==5 and 638 or 58)-64*x+2*y
+    assert(u(label)==(on and 0x17 or 0xbf) and u(label+1)==labels[10*(n-1)+x+1]+y,"label "..n)
    end
   end
+ end
+ for _,row in ipairs({2,4,11,18,23,25,27}) do
+  for x=0,27 do assert(u(0xe73f-64*x-2*(31-row))==32,"menu row gap "..row) end
  end
  local left=age
  for line,words in ipairs(tips[i+1]) do
@@ -55,14 +63,19 @@ emu.register_frame_done(function()
  end
  if f==760 then dial:set_value(16) end
  if f==764 then dial:set_value(48) end
- if f>=762 and f<=815 then selected(1,f-761) end
+ if f>=762 and f<=815 then selected(1,f-762) end
  if f==813 then m.video:snapshot() end
  if f==840 then selected(1,79) assert(u(0xc432)==2) end
  if f==852 then dial:set_value(68) end
  if f>=854 and f<=900 then selected(2,f-854) end
  if f==900 then m.video:snapshot() end
  if f==910 then dial:set_value(48) end
- if f>=912 and f<=960 then selected(1,f-911) end
+ if f>=912 and f<=960 then selected(1,f-912) end
+ for k,panel in ipairs({2,3,4,3,2,1}) do
+  local t=f-980-55*(k-1)
+  if t==0 then dial:set_value((u(0xc47c)+(k<=3 and 22 or -22))%256) end
+  if t==52 then selected(panel,50) m.video:snapshot() end
+ end
  if f==1357 then
   assert(u(0xc432)==2,"credit consumed")
   selected(1,446)

@@ -27,12 +27,14 @@ local function run()
   local parked=player==5 and 0xc709 or 0xc708
   local inactive=u(parked)
   assert(u(0xed6f)==player and u(0xc448)>0,"outgoing player")
+  if not saved[player] then w(0xed71,4) end -- three losses per player
   w(cursor,phase)
   local wall,count={},1
   for i=0,233 do
    local x,r=i%13,i//13+1
    local d=depths[x+1] or 0
    local id=(r<=math.min(4,d) or (r>=9 and r<=d)) and color(r) or 0
+   if d>12 and r>=9 and r<d then id=0 end -- isolated yellow below a gap
    wall[i]=id
    w(base+i,id)
    if id~=0 then count=count+1 end
@@ -89,23 +91,26 @@ local function run()
   end
   error("no switch after "..moves.." moves")
  end
- -- Median 4, with two deep columns touching the guard on step eight.
- turn(5,0,{10,10,4,4,4,4,4,4,4,4,4,4,4},8)
- -- Six columns at 12, one at 11 and six empty. One step reaches seven.
- turn(7,4,{0,0,0,0,0,0,11,12,12,12,12,12,12},1)
- -- Stacked cells in only six columns cannot satisfy the median.
- turn(5,0,{0,0,0,0,0,0,0,12,12,12,12,12,12},6)
+ -- Six columns on the last green row used to turn yellow together.
+ turn(5,0,{11,12,12,10,11,11,11,11,12,12,11,12,12},0)
+ -- One survivor on the right edge reaches the line after one step.
+ turn(7,4,{0,0,0,0,0,0,0,0,0,0,0,0,11},1)
+ -- A sparse top band still marches the full distance to green.
+ turn(5,0,{4,4,4,4,4,4},8)
+ -- A lone yellow below an empty row 12 must block movement and survive.
+ turn(7,3,{0,0,0,0,0,0,0,0,0,0,0,0,14},0)
+ -- A lone cell on the left edge already at row 12 also blocks a step.
+ turn(5,0,{12},0)
  turn(7,0,{},0,true)
  assert(minIdle>=100,"idle polls "..minIdle)
- print("PASS march - 8, 1, 6 and 0 steps, normal rows and sound, 12 frames apart, both grids restored, minimum idle polls "..minIdle)
+ print("PASS march - 0, 1, 8, 0, 0 and 0 steps, first green limit, isolated yellow retained, normal rows and sound, 12 frames apart, both grids restored, minimum idle polls "..minIdle)
  m:exit()
 end
 local play=coroutine.create(run)
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 or f==730 or f==736 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["2 Players Start"]:set_value(f==780 and 1 or 0) end
  if f>=1045 and coroutine.status(play)~="dead" then
   local ok,err=coroutine.resume(play)

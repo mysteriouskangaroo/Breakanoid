@@ -3,15 +3,15 @@
 ## Selection and player state
 
 The title loop polls MenuInput at 9333. The panel order is Arkanoid,
-Speed Mode, Breakanoid. A deliberate turn of at least 16 dial counts
+Speed Arkanoid, Tournament Arkanoid, Speed Tournament Arkanoid and
+Breakanoid. A deliberate turn of at least 16 dial counts
 changes the selection after the dial settles. Each change restarts
 the description and requires a fresh Start press. Both players use
 the chosen mode. Later credits remember it until reset.
 
-Choice at C701 holds the panel index. Speed Mode uses panel 1 and
-retains record bank 2 through PanelBank. ResetClocks sets Race for
-panel 1 only.
-SelectRules maps both Arkanoid and Speed Mode to Mode 0, retaining native
+Choice at C701 holds the panel index. The two timed modes use panels 1 and 3,
+with record banks 2 and 4. ResetClocks sets Race for those two panels.
+SelectRules maps all four Arkanoid panels to Mode 0, retaining native
 stage initialization, enemies, collision, rebound angles, acceleration
 and first-turn story. ResetClocks at the 9373 call site initializes Race
 and both clocks once. The native player bit ED6F.1 selects the clock.
@@ -141,6 +141,11 @@ For D, CheckTriple calls the capsule cleanup at 53EB before the native
 power replacement path can release held balls or change the Vaus.
 It then refills the live slots, leaving the equipped power and ammo intact.
 HeldOffset follows the previous paddle position for each caught ball.
+Native motion processes slots 3, 2, 1. The first held ball used to consume
+the fire edge at 1130. ReleaseSticky now stores that edge and clears
+C448, C454 and C460 together when Race is active and C659 is Catch.
+It leaves the headings, live flags and running timer alone. A timeout
+bypasses that call, so each hold can expire independently.
 RefillBalls uses the native split with one survivor. With two, AddThird
 copies one ball into the empty slot with a neighboring heading.
 
@@ -171,12 +176,12 @@ Complementing the packed time and centiseconds makes faster times sort
 first in the game's descending three-byte comparison at A139. Zero keys
 are empty. The native round byte and three initials stay in each row.
 SelectBanks parks the five time records separately and restores the
-appropriate score table on leaving Speed Mode. The two score banks
+appropriate score table on leaving Speed Mode. The three score banks
 retain their own HUD best values.
 
 ## Stage storage
 
-All 33 layouts use the compact representation. The 33 little-endian
+Both campaigns use the compact representation. See [Tournament](TOURNAMENT.md) for the alternate layouts. The 33 little-endian
 pointers at 0FE0 select a packed stream. The loader at 9715 uses
 ExpandGrid to write 234 cells into the active player's grid before
 the native silver conversion.

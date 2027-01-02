@@ -59,8 +59,8 @@ local function run()
   assert(u(0xc6fc)==clears*0x30 and u(0xc6fd)==0,"permanent bonus")
   assert(u(0xe1ff)==0x4c and u(0xe1bf)==0x4d and u(0xe17f)==0x4e and u(0xe13f)==2+math.min(9,3*clears+u(0xc706)) and u(0xe0ff)==2,"brick bonus indicator")
   assert(u(0xe5ff)==0x24 and u(0xe4ff)==0xbe,"RANK and lamps on last hit")
-  assert(u(0xe2bf)==12 and u(0xe6bf)==4+clears,"life and countdown during clear")
-  assert(u(0xed71)==3+clears and u(0xed72)==0,"missing life or stock level clear")
+  assert(u(0xe2bf)==12 and u(0xe6bf)==4+math.min(clears,2),"life and countdown during clear")
+  assert(u(0xed71)==3+math.min(clears,2) and u(0xed72)==0,"missing life or stock level clear")
  end
  -- Leave the opening background in place of the removed wall.
  for x=0,25 do
@@ -102,7 +102,7 @@ local function run()
  end
  w(0xc4d8,4) w(0xc4d9,0x99)
  w(0xc704,52) w(0xc462,8) w(0xc708,7)
- w(0xc709,5) w(0xc76b,29)
+ w(0xc709,5) w(0xc777,29)
  last(22,29)
  assert(score()==500 and sounds[0x10]==1 and u(0xc48d)==0 and u(0xc6ac)==14,"lower clear")
  for i=1,120 do
@@ -112,7 +112,7 @@ local function run()
   assert(score()==500 and sounds[0x10]==1,"duplicate bonus")
  end
  refill(52,26)
- assert(u(0xc709)==5 and u(0xc76b)==29 and u(0xc6af)==0,"changed player two")
+ assert(u(0xc709)==5 and u(0xc777)==29 and u(0xc6af)==0,"changed player two")
  assert(u(0xe23f)==4,"next drop should take two hits")
  w(0xc704,46) w(0xc462,8) w(0xc708,5)
  w(0xc706,1)
@@ -132,7 +132,7 @@ local function run()
  -- board, even with Freeze active. Retain the banked returns and all three balls.
  w(0xc704,25) w(0xc462,6)
  last(3,21)
- assert(score()==525 and sounds[0x10]==3,"third clear")
+ assert(score()==525 and sounds[0x10]==2 and sounds[0x1e]==1,"third clear")
  w(0xc46c,1) w(0xc46d,1) w(0xc469,2) w(0xc46a,2)
  w(0xc70c,5) w(0xc6ab,2)
  refill(25,12)
@@ -146,25 +146,24 @@ local function run()
  park() step(2)
  assert(u(0xe23f)==3 and u(0xc6ab)==1)
  place(0,228,124,12) step(3)
- assert(u(0xed83)==1 and score()==525 and sounds[0x10]==3 and u(0xc6ae)==0,"scroll bonus")
+ assert(u(0xed83)==1 and score()==525 and sounds[0x10]==2 and sounds[0x1e]==1 and u(0xc6ae)==0,"scroll bonus")
  w(0xc710+52,29) w(0xed83,2)
  place(0,248,124,12) step(3)
- assert(u(0xc710+52)==0 and score()==525 and sounds[0x10]==3,"loss bonus")
+ assert(u(0xc710+52)==0 and score()==525 and sounds[0x10]==2 and sounds[0x1e]==1,"loss bonus")
  for frame=1,500 do
   step()
-  if u(0xed71)==5 and u(0xc448)>0 and u(0xe5ff)==0x54 then break end
+  if u(0xed71)==4 and u(0xc448)>0 and u(0xe5ff)==0x54 then break end
  end
- assert(u(0xed71)==5 and u(0xc448)>0 and u(0xc706)==0,"next life")
- assert(u(0xc6fc)==0x90 and u(0xe13f)==0xcb and u(0xe0ff)==0xc2 and u(0xe6bf)==0xc6,"spares and +90 on next life")
- print("PASS clear - both grids, next-return refill, 52 to 26, 46 to 23, three frozen returns 25 to 12, intact 104 bricks, one life and permanent +30 per clear, separate short bonus and 1UP sound, no scroll or loss award")
+ assert(u(0xed71)==4 and u(0xc448)>0 and u(0xc706)==0,"next life")
+ assert(u(0xc6fc)==0x90 and u(0xe13f)==0xcb and u(0xe0ff)==0xc2 and u(0xe6bf)==0xc5,"spares and +90 on next life")
+ print("PASS clear - both grids, next-return refill, 52 to 26, 46 to 23, three frozen returns 25 to 12, intact 104 bricks, two extra lives total and three +30 bonuses, separate short bonus and 1UP sound, no scroll or loss award")
  m:exit()
 end
 local play=coroutine.create(run)
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f<1045 or coroutine.status(play)=="dead" then return end
  local ok,err=coroutine.resume(play)

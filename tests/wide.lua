@@ -10,10 +10,9 @@ local pillY,pillID=0,0
 emu.register_frame_done(function()
  f=f+1
  -- Follow the ball until rank 28, then aim off-center for a wide return.
- if f==1046 or f==1050 then fire:set_value(f==1046 and 1 or 0) end
+ if f==1043 or f==1047 then fire:set_value(f==1043 and 1 or 0) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f<=1024 then return end
  local y,x=u(0xc4a5),u(0xc4a6)
@@ -29,7 +28,7 @@ emu.register_frame_done(function()
  local rank=u(0xc704)
  local expected=rank>=46 and 8 or rank>=29 and 7 or rank>=5 and 6 or 5
  if reduced then previousSpeed=expected end
- if u(0xc707)==1 then
+ if u(0xc707)~=0 then
   local splitStep=u(0xc46c)~=0 and u(0xc43f)==expected
   assert(u(0xc43f)==previousSpeed or splitStep,"angle changed speed at frame "..f)
   local angle=u(0xc440)&15

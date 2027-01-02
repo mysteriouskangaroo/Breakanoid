@@ -66,15 +66,17 @@ emu.register_frame_done(function()
   assert(u(0xc701)==1 and u(0xc680)==2 and screen(0xe4c3,"054:12.34") and u(0xef83)==1)
   dial:set_value((u(0xc47c)+36)%256)
  end
- if f==4370 then
+ if f==4370 or f==4390 then dial:set_value((u(0xc47c)+36)%256) end
+ if f==4410 then
   assert(u(0xc680)==1 and u(0xef7a)==0x10 and screen(0xe4c3,"  1000"))
   dial:set_value((u(0xc47c)-36)%256)
  end
- if f==4390 then
+ if f==4430 or f==4450 then dial:set_value((u(0xc47c)-36)%256) end
+ if f==4470 then
   assert(u(0xc680)==2 and screen(0xe4c3,"054:12.34"))
   dial:set_value((u(0xc47c)-36)%256)
  end
- if f==4410 then
+ if f==4490 then
   assert(u(0xc680)==0 and u(0xef7a)==0x50 and screen(0xe4c3,"  5000"))
   print("PASS times - alternating players, separate times, round penalties, fastest first and three banks")
   m:exit()

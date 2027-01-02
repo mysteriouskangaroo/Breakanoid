@@ -1,6 +1,6 @@
-# Breakanoid
+# Arkanoid Variety
 
-A three-mode Z80 program for Arkanoid World, older. All three run inside
+A five-mode Z80 program for Arkanoid World, older. All five run inside
 the same machine with the stock MCU, sound and controls.
 
 ## Play
@@ -13,10 +13,17 @@ You can also run the PowerShell script with the same options.
 ```
 
 Insert a credit (5 by default) after the hardware check. The selected
-game has a full-color illustration and a yellow name. The other two
+game has a full-color illustration and a yellow name. The other four
 panels are grey. After reset the first choice is **Arkanoid**. Later
 credits open on the last game you started. Turn the dial deliberately
-to select **Arkanoid**, **Speed Mode** or **Breakanoid**. A short
+to move across each row from left to right, starting at the top.
+
+| Left | Right |
+| --- | --- |
+| Arkanoid | Speed Arkanoid |
+| Tournament Arkanoid | Speed Tournament Arkanoid |
+
+**Super Breakanoid Progressive** (Breakanoid) has the whole bottom row. A short
 description appears from left to right below the panels and stays
 visible until you change games.
 
@@ -24,15 +31,24 @@ Release Start if held, then press 1 for one player or 2 with two credits
 for alternating players. Both players use the selected mode. Use the
 normal fire button to serve. Escape exits WolfMAME.
 
-The local build adds two white sprite pairs, 83 menu tiles,
+The local build adds two white sprite pairs, 189 menu tiles,
 HUD graphics and two sets of rotating pill graphics. Expect checksum warnings from MAME for IC17,
 IC16 and the three graphics chips IC64, IC63 and IC62.
 The machine's internal checks still run. To launch the
 unmodified source-built game use `./Start-Mame.ps1 -Tree originals`.
 
+## Tournament
+
+Select the gold cup on the left to play all 32 Tournament brick
+layouts in order, followed by DOH. Classic rules apply, including the
+cabinet settings, enemies, scoring and power-ups. Both players use the
+Tournament boards. The top five and best score are independent of Classic.
+Choose **Speed Tournament Arkanoid** on the right to race the same boards
+with a separate top five for times. See [Tournament](docs/TOURNAMENT.md).
+
 ## Speed Mode
 
-Play the original 33 rounds with **TOTAL** for the run and **LAP** for
+Play either set of 33 rounds with **TOTAL** for the run and **LAP** for
 the current round. Both clocks are separate for each player. Timing
 starts on launch, including an automatic serve. The clock pauses between
 rounds and lives, and while the other player plays. A catch during a rally
@@ -64,7 +80,7 @@ release, even if the player misses the pill.
 | Order | Pill | Effect |
 | --- | --- | --- |
 | 1 | E, Extend | Widens the Vaus. |
-| 2 | C, Catch | Holds returning balls on the Vaus until release or timeout. |
+| 2 | C, Catch | Holds returning balls. Press fire once to release them all. Each ball has its own timeout. |
 | 3 | D, Disruption | Restores one or two balls to three and keeps your paddle power. With three balls, D is skipped for L. |
 | 4 | L, Laser | Activates the laser and adds ten paired volleys to your balance. |
 
@@ -85,7 +101,7 @@ failed lap displays **03:00.00** and counts once in the total. If you lose on ro
 your final time is the first 30 rounds plus nine minutes. Clearing round 33
 earns **ALL** with no penalty.
 
-## Breakanoid
+## Arkanoid Variety
 
 Breakanoid goes straight to **GET READY** on the playfield. In a two-player
 game the active player number appears underneath.
@@ -152,16 +168,23 @@ Break **15 bricks** to earn a pill. Every color counts, including yellow.
 If the 15th brick is yellow, the next blue, orange-red or green brick
 releases the pill. Further yellow hits hold that one pill in reserve.
 The count pauses while a pill falls. After a catch, a miss or a new
-serve, the next pill takes 15 more breaks. Before rank 26, only Triple
-can drop. With three balls the earned pill waits for an eligible break
-after you lose a ball or reach rank 26. From rank 26 the available
-types have equal chances. With three balls that means 50% F and 50% R.
+serve, the next pill takes 15 more breaks.
+
+**Below rank 26**, only a single ball can earn a Triple drop. Your first
+D takes the usual 15 breaks. During multiball, your breaks still count.
+When you fall back to one ball, play through **one wall drop** to unlock
+D again. The next eligible break releases a banked pill. An all-clear
+refill does not count as a wall drop.
+
+**From rank 26**, a banked pill can drop on the next eligible break.
+With one or two balls, D, F and R have equal chances. With three balls,
+only F and R can drop, with a 50% chance each.
 
 | Pill | Effect |
 | --- | --- |
 | Red R | Available from rank **26**. Reduces rank by 7. At maximum this takes you from rank 52 to 45 and from speed 8 to 7. Plays the laser sound. |
 | Blue F | Available from rank **26**. Resets both the snowflake and drop counters to **6**. Rank stays frozen through the sixth return, when the wall moves. Plays the gold brick sound. |
-| Cyan D | Splits one ball into three or restores the missing third ball. Cannot drop with three balls in play. |
+| Cyan D | Splits one ball into three. From rank 26 it can also restore the missing third ball. |
 
 The bottom row appears with **GET READY**. The Vaus icon shows spare lives. It starts at **2** and shows **0** on
 the last ball. Read the leading edge of the meter for ball speed.
@@ -178,12 +201,14 @@ The final frozen return moves the wall and keeps your rank. With one
 ball at rank 42, for example, the next return reaches 43 and moves the
 wall again.
 
-Breaking the last brick earns **one extra life**, plays the 1UP sound
-and adds **30 points per brick** for that player up to **+90**.
+The first two all-clears each earn **one extra life** and play the 1UP
+sound. Each player can earn two lives per game, even if they spend
+one along the way. Later clears play a short double chime.
+Each of the first three clears adds **30 points per brick** up to **+90**.
 The **BONUS** brick shows the combined bonus, including 10 extra
 points for a small Vaus. The total can never exceed **+90**. With +60
 earned, the small Vaus brings it to +70. With +90 earned, either paddle gets
-the same bonus. Further clears still earn a life.
+the same bonus.
 
 On the **next paddle return**, the original
 104 bricks come back and your rank is halved, rounded down. Even the maximum
@@ -195,29 +220,30 @@ Hit the ceiling and the Vaus shrinks from 32 to 24 pixels for the rest of that
 life. The E pickup sound sweeps downward as the Vaus shrinks. Both bonuses leave the
 bottom row visible. All six rebound angles remain available.
 
-Each player starts with three lives. Only all-clears earn extra lives.
+Each player starts with three lives and can play five lives in total.
 There are no metal bricks, enemies or continues. Losing the last ball of
 a life clears row 23. If you have another life, the wall then marches
-down one row at a time until at least seven columns reach row 12, the
-bottom of the opening wall. A single brick at row 18 or lower stops the
-march immediately. New rows enter in the usual pattern and existing holes
+down one row at a time until the first brick reaches row 12, the
+bottom green row. If even one brick is already there or lower, the
+wall stays put. The penalty never pushes green bricks into yellow. New rows enter in the usual pattern and existing holes
 stay open. An earned all-clear gives you the normal opening wall instead.
 
 Each player starts on blue. On the paddle return after an all-clear,
 the next background appears from the top down. The first clear brings
 green, the second the blue maze and the third red. Red stays for the
-rest of that player's game. The change pauses near any ball and while
-the wall moves. If the last ball misses before the return, the new
+rest of that player's game. The new pattern sweeps straight down in
+about a quarter second. Balls keep moving and breaking bricks throughout,
+even between the new bands. Each wall drop adds one frame. If the last ball misses before the return, the new
 pattern and opening wall appear on that player's next serve.
 
 ## High scores
 
 Each mode has its own top five. The best score or time follows the dial
 selection. Qualifying players enter initials with the dial and fire button.
-The attract cycle shows all three tables.
+The attract cycle shows all five tables.
 
-Arkanoid starts with the factory scores. Breakanoid starts at **10,000**
-and omits rounds. Speed Mode starts empty and ranks the lowest total
+Arkanoid and Tournament start with separate copies of the factory scores. Breakanoid starts at **10,000**
+and omits rounds. Both timed tables start empty and rank the lowest total
 time first in **mmm:ss.cc**, with the round reached or **ALL**.
 Records stay in RAM until the machine resets or the emulator exits.
 

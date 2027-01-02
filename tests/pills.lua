@@ -36,7 +36,7 @@ local function approach(row,roll,x)
   w(0xc6ac,1)
   w(0xc6aa,((4*roll-83)*205)%256)
  end
- w(0xc707,1)
+ if u(0xc707)==0 then w(0xc707,1) end
  place(u(0xc46b)==1 and 0 or 1,39+8*row,x or 124,2)
 end
 local function run()
@@ -53,7 +53,7 @@ local function run()
    step()
    if u(0xed83)==13 then break end
   end
-  assert(u(0xed83)==13 and u(0xc490)==tile,"drop row "..row.." got "..u(0xc490))
+  assert(u(0xed83)==13 and u(0xc490)==tile,"drop row "..row.." expected "..tile.." got "..u(0xc490).." rank "..u(0xc704).." state "..u(0xc707))
   if tile==0 then return end
   assert(u(0xc6ac)==15,"restart at release")
   assert(u(0xc48d)==24+8*row and u(0xc48e)==120,"capsule position")
@@ -191,8 +191,17 @@ local function run()
   for i=0,2 do
    if u(0xc46b+i)~=0 then survivors[#survivors+1]=120+24*i end
   end
-  w(0xc704,slot==2 and 25 or 26)
-  drop(10,13,2,0xa0)
+  if slot==2 then
+   w(0xc704,25)
+   drop(10,13,2,0)
+   drop(8,13,nil,0)
+   assert(u(0xc6ac)==0 and u(0xc6aa)==seed,"lost held two-ball drop")
+   w(0xc704,26)
+   drop(10,13,nil,0xa0)
+  else
+   w(0xc704,26)
+   drop(10,13,2,0xa0)
+  end
   count(3)
   for _,x in ipairs(survivors) do
    local seen=false
@@ -228,30 +237,53 @@ local function run()
   park() place(0,228,124,12) step(2)
   assert(u(0xc708)==(i==6 and 2 or 1),"unexpected move after split on hit "..i)
  end
- -- Another split late in the next interval tops it up to five.
+ -- A banked drop survives repeated hits and ordinary returns before 25.
+ w(0xc704,22)
  park() place(2,248,120,12) step(2)
+ count(2)
+ drop(8,13,2,0)
+ assert(u(0xc6ac)==0 and u(0xc6aa)==seed,"not held at two")
  park() place(1,248,124,12) step(2)
  count(1)
+ assert(u(0xc707)==2,"missing solo wait")
+ for i=1,7 do drop(8,13,nil,0) end
+ assert(u(0xc6ac)==0 and u(0xc6aa)==seed,"early D or spent seed")
+ for rank=23,24 do
+  park() place(0,228,124,12) step(2)
+  assert(u(0xc707)==2 and u(0xc704)==rank and u(0xc708)==2,"premature unlock")
+  drop(8,13,nil,0)
+ end
+ park() place(0,228,124,12) step(2)
+ assert(u(0xc707)==1 and u(0xc704)==25 and u(0xc708)==3,"solo wall drop")
+ drop(12,29,nil,0)
+ drop(8,13,nil,0xa0)
+ count(3)
+ assert(u(0xc704)==25 and u(0xc6aa)==seed,"one ball release at 25")
+ -- A simultaneous 3-to-1 waits, but reaching 26 unlocks the full pool.
+ park() place(2,248,120,12) place(1,248,124,12) step(2)
+ count(1)
+ drop(8,13,2,0)
+ assert(u(0xc707)==2 and u(0xc6ac)==0,"simultaneous loss")
+
  park() place(0,228,124,12) step(2)
  assert(u(0xe27f)==2 and u(0xe23f)==4,"two returns before split")
  assert(u(0xc704)==26,"both support pills unlocked")
- drop(8,13,2,0xa0)
+ drop(8,13,nil,0xa0)
  count(3)
  assert(u(0xe27f)==2 and u(0xe23f)==7,"top up two to five")
  for i=1,5 do
   park() place(0,228,124,12) step(2)
-  assert(u(0xc708)==(i==5 and 3 or 2),"late split dropped at "..i)
+  assert(u(0xc708)==(i==5 and 4 or 3),"late split dropped at "..i)
  end
  assert(u(0xed71)==3 and u(0xc658)==0 and u(0xc659)==0,"life or classic pill")
- print("PASS pills - two 15-break intervals, yellow deferral, no count in flight, eight frames, D at one or two balls with every slot tested, no D with three, F and R at 26, 52 to 45, six frozen contacts and refresh")
+ print("PASS pills - two 15-break intervals, yellow deferral, no count in flight, eight frames, two-ball hold below 26, released at 26 or after a solo wall drop, D refill in every slot, no D with three, F and R at 26, 52 to 45, six frozen contacts and refresh")
  m:exit()
 end
 local play=coroutine.create(run)
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f<1045 or coroutine.status(play)=="dead" then return end
  local ok,err=coroutine.resume(play)

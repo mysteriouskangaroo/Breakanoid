@@ -2,7 +2,7 @@
 0154 StopClock Pause both clocks until the active player releases the next serve.
 0159 PlayerClock Select the active player's six-byte timer and pill cursor.
 0166 RoundLife Add one spare on each Speed Mode transition to another board.
-017a SelectRules Only row 2 uses progressive game rules.
+017a SelectRules Only panel 4 enables Breakanoid.
 0182 EndSession Disarm the race before the native attract reset.
 0193 LifePolicy Suppress the score bonus during a race.
 019b ContinueGate Force bit zero high for Speed Mode even with continues enabled.
@@ -31,20 +31,26 @@
 16bd SpeedPolicy Use C448 as the manual serve latch only in Breakanoid.
 16d3 ReturnPolicy Enable the brick grids on a return and dispatch the active board rule.
 16e9 SpareDigit Show spares excluding the current ball beside the Vaus.
-16f3 SelectBanks Keep the two score banks independent of the speed table.
+16f3 StandardBanks Exchange Classic, Breakanoid and original Speed records.
 171b SwapTimes Exchange the five native records with C6D8.
 1726 CleanHUD Clear stale score or time labels on a bank change.
 1745 RallyContact Suppress brick tests only on the incoming serve. Keep wall and paddle physics active.
+18bf TourDirectory Thirty-two layout addresses in the retired palette writer and RGB tables.
+1f1b PickLayouts Both Tournament modes use the second directory up to round 32. All modes share DOH.
+1f2e IsProgressive Only panel 4 uses a marching grid.
+1f3d ClassicRank Draw the Classic initials title.
+1f46 ProgressFighters Attract introduction to the fifth record table.
+1f52 ProgressTitle Two consecutive length-prefixed lines for Super Breakanoid Progressive.
 1f6f MenuScores Select the dial choice before reading Start.
 1f78 OfferDrop Check for a Breakanoid capsule before restoring the brick background.
 1f87 ChooseDrop Count all breaks with no falling pill. Hold the release on yellow or while no type is available.
 1fb7 BallCount Sum the three native active flags.
-1fc0 EarnLife Pay the life and invalidate the HUD on every clear, even at the bonus cap.
+1fc0 EarnLife Award lives only at permanent +30 and +60. Return 10h for those two clears and 1Eh thereafter.
 200b AddStock Add 30 per clear through the third clear. Cap the permanent per-player value at 90.
 201a ResetStats Reset rank, short Vaus, freeze and extra returns before GET READY.
 22ca SpawnDrop Position a pill and shadow outside all three ball slots.
 22f2 ExtraMotion Use fixed speed for Breakanoid balls two and three.
-22fc NearBall Pause the background wipe within three rows of any ball.
+22fc EffectGate Keep native effects 00-1D. Dispatch the Breakanoid bonus ping 1E to the first slot.
 2317 ShowRank Repaint the label and spare count on setup and floor changes.
 236f BonusPolicy Skip the score award in Breakanoid only.
 237a ContinuePolicy Force no continuations when the third ball drains.
@@ -52,7 +58,8 @@
 238a ChooseLives Initialize both player phases and choose three lives or the cabinet DIP.
 23a4 MoveProgressive Move the Breakanoid ball at the selected speed.
 24ff LossBurst Run the native explosion, then check the Speed Mode boss or the outgoing Breakanoid player's surviving wall.
-2518 LossDepth Stop on row 18 or when seven columns reach row 12. Otherwise move one row and wait 12 frames.
+2518 LossDepth Stop on any survivor from row 12 through 18. Otherwise move one row and wait 12 frames.
+252f ClearVoice Two-part all-clear ping with a decaying octave overtone.
 2552 CheckTriple Take Speed D before native pickup cleanup. Preserve the paddle, holds and laser state.
 256c ClearReward Save the equipped power and survivor count, request the extra life sound and stop the clocks.
 257d LaunchExtras Arm the timer on release and launch one, two or three balls from the new serve.
@@ -64,10 +71,14 @@
 2a4e ClearLanding Clear rows 2 to 29 and retain the best score and credit counter.
 3010 InitRanks Prepare five sets of blank initials and seed both modes.
 3025 FirstRanks Show Classic first in the attract ranking cycle.
-302c NextRanks Cycle the three attract tables.
+302c NextRanks Cycle through the five attract tables.
 302f StatNumber Convert a return count or spare lives to decimal.
 3040 ReadRecord Decode a complemented time key or print an empty slot.
 305b ReadTime Print three minute digits for totals or two in the lap column.
+33bd MaskVariety Hide the repurposed blank cells while drawing the stock logo.
+33ea DrawVariety Center the two-row VARIETY wordmark under the stock logo.
+340b VarietyTop Two rows of sixteen tile IDs in the title palette.
+342d WorldCredit Display the World title line with TAITO COW.
 345c EnemyPolicy Force zero spawn capacity after the page check.
 3468 CurrentPhase Select the active player via ED6F bit 1.
 3473 LowerBase Pick the active player extension of 65 cells.
@@ -86,6 +97,7 @@
 4224 TableDispatch Draw the Speed Mode table or enter the original score columns.
 429b HideAmmo Restore seven floor tiles when the balance reaches zero.
 4e00 ContactSpeed Select the Breakanoid brick award by color. Every color leaves speed and rank unchanged.
+4e27 ClassicTitle Original Arkanoid initials caption.
 4e30 ShadowGuard Protect the first extended row during native erasure.
 4e3f IconLives Select a single icon for Breakanoid only.
 4e4c DropFrame Service timers and use the original spin and fall routine at 5329.
@@ -97,12 +109,12 @@
 508d SaveBalls Save a nonzero live count before a successful round transition or hatch exit.
 50a6 SetRank Store the rank and select speed 5 through rank 4 or 6 at 5 through 28. Delegate higher ranks to RankSpeed.
 50ba TakeFreeze Reset to six returns and play the gold sound.
-50c6 FinishReturns Draw the scheduled shift after ball updates.
+50c6 FinishReturns Commit the shift after all balls move. Only an actual march reopens early solo D.
 548a ReadStock Get the selected player's decimal balance in DE and set Z if empty.
 549a ChangeStock Saturating four-digit addition for Speed Mode ammunition. The 9999 operand spends one volley.
 54b3 PreviewStartAmmo Redraw the active player's balance and next pill on a new serve.
 54b9 ServeHatch Check the exit before setting up the floor display.
-54c2 ClearedCount Queue the 1UP sound and credit a life and lasting brick bonus once on the last break.
+54c2 ClearedCount Queue one reward sound per last break and arm the next paddle refill even after the two lives are earned.
 54e0 MeterSteps Show speed in four hues. Deepen the shade where the drop interval shortens within a speed.
 5500 CountReturn Leave rank unchanged on frozen contacts. Schedule a drop at zero.
 550c QueueMarch Commit rank before calculating the next wait.
@@ -118,7 +130,8 @@
 5c2f ClearPill Remove both the pill and its shadow.
 5c3b MetalCycle Yield after the stock startup check when there are no metal bricks in a Breakanoid rally.
 5c96 IsFloor Check tile bank and graphic so the wipe skips meter tiles.
-5cc1 TitleTile Redirect blank logo slots to MenuTile.
+5ca1 ProgressSecondLine Skip a row before printing PROGRESSIVE on the ranking screen.
+5cc1 TitleTile Filter the VARIETY slots before hiding the GE and T sprites.
 5cc4 ReadyStats Draw the lives, rank and countdown before the opening music in Breakanoid.
 5cd1 ShiftGrid Shift 13 cells per pass with BC a multiple of 13.
 5cf2 BrickBonus Display the capped combined bonus with two digits.
@@ -145,15 +158,15 @@
 65cd FreshStart Accept Start only after observing both buttons released.
 66a8 LoadScene Expand the stock background descriptor into 26 column IDs.
 66d3 SpareHundreds Draw a three-digit spare count using two passes.
-66dc Card Draw a framed illustration next to its label in color when selected or grey when inactive.
+66dc Card Draw the selected card in color and the four others in grey.
 6728 TileColumn Write consecutive illustration tiles down the screen, then step right.
 6736 Heading Draw the GAME SELECT heading in the upper graphics bank.
 6746 IntervalStarts First rank of each shorter interval followed by sentinel.
 674e RollType Select one of twelve equally represented values for the released pill.
 6784 LossLimit Find the single-ball maximum by rank. Stop at four for two balls.
 6839 WipeFrame Advance an active wipe when the wall is stationary.
-6855 NextScene Begin a 58-tick wipe on refill unless already red.
-6864 PanelBank Translate the panel order to existing records. Classic 0, Speed 2, Breakanoid 1.
+6855 NextScene Begin a 29-row wash on refill unless already red.
+6864 PanelBank Map selector positions to banks 0, 2, 3, 4 and 1.
 686d MenuTile Keep the GE and T halves out of the attract logo.
 687d RestoreBank Leave the menu graphics bank before resetting game supplies.
 6885 RevealTip Expose one more letter per menu poll until the zero terminator.
@@ -168,7 +181,7 @@
 742a AdvanceSound Send enemy explosion command 14h to the native sound queue after each shift.
 7446 LatchShrink Latch the short Vaus, invalidate the HUD and play the reversed E sound.
 7453 RankLetters Write the compact white RANK label in columns 5-7.
-7460 CycleRanks Cycle through Classic, Breakanoid and Speed Mode with credit polling.
+7460 CycleRanks Cycle through all five record tables with credit polling.
 74aa AwaitServe Mix the Z80 refresh register into the idle angle and consume a fire press on bit 0.
 74ee RankHead Identify the mode on the initials and attract screens.
 7520 RallyDrain On last ball loss prepare an earned refill for the next serve. Otherwise trim only row 23.
@@ -177,7 +190,7 @@
 7589 AutoHatch Suppress the native 5400-frame gate trigger only in Speed Mode.
 75d8 AmmoNumber Print the multiplication symbol followed by the stored balance.
 75e0 StockDigits Draw four decimal digits without altering the player's balance.
-760c PillPool D only below 26. Allow F and R together from 26. Exclude D only at three balls. Return 3 to wait.
+760c PillPool Below 26 only a lone ball can get D. Hold the earned drop at two or three. From 26 roll R, F or D, excluding D at three.
 7634 RestorePower Initialize the previous paddle anchor and consume the carried Speed Mode power once.
 766e PaintTop Undo ceiling shadows over incoming gaps while preserving the border and surviving bricks.
 7db0 ShowMenu Open the credit screen with the remembered selection and fresh dial baseline.
@@ -191,11 +204,12 @@
 7fab TextureStage Resolve a stage pattern for native erasure without changing the round.
 7fb7 ErasePattern Account for scrolling before the native four-tile restore.
 7fbf PickupPolicy Keep live balls while changing the Speed Mode paddle power.
+7fe5 ProgressRank Print the two-line Super Breakanoid Progressive title.
 7ff0 TrackPaddle Save the last Vaus anchor for held balls.
 8001 HeldOffset Preserve individual catches by tracking paddle displacement.
 8019 AddVolleys Add ten paired volleys to the active Speed Mode balance.
 806e ResetTip Point to the start of the selected text and the upper description line.
-871e WipeStep Advance one row every other tick. Wait if the ball is within three rows.
+871e WipeStep Paint two rows per frame behind all balls. Finish with the HUD row alone.
 8741 RestoreStrip Restore saved floor tiles at zero shots or on transitions.
 8752 CapLap Reset the total to the saved split plus exactly three minutes.
 8762 CheckHatch Arm the native exit for a replacement serve when the lap is capped.
@@ -208,13 +222,13 @@
 8fd6 EntryScore Draw the qualifying score and return NZ to skip the Breakanoid round.
 8ff0 RefillCheck Resolve a pending refill after all ball updates, before drawing the rank and countdown.
 9023 RepaintBands Draw the two four-row opening bands and their shadows over the empty field.
-9090 LowDispatch Route crossings below row 18 to the extended collision grid.
+9090 LowDispatch Use both contact faces on diagonal crossings at the seam or in the extension.
 90ce SeedBest Set the initial Breakanoid HUD and first record to 10000 points.
 90d8 StepTimer Recheck for a cleared board even if the MCU exited BallFrame early.
 90e1 PlayState Inspect loss, live bricks or the final boss.
 911b EntryDispatch Display the qualifying time or mode-specific score.
 9128 ShadeFloor Restore the left wall shadow and shade the first row below surviving yellow bricks.
-92f4 ModeLabels Draw Arkanoid, Speed Mode and Breakanoid in order using the second graphics bank.
+92f4 ModeLabels Draw the five menu cards in reading order.
 9cf4 ShiftLower Discard the last row and import the last native row.
 9d26 RefillBalls Promote a live ball if needed. Split one or add only the missing third ball.
 9d7b ShadowFree Reserve slot 2 during Vaus changes, expansion and laser activity.
@@ -225,6 +239,32 @@
 9e69 ResetPowers Reset the display cache at a serve and preserve both balances and pill cursors.
 9f25 RankColumns Choose score placement and headings by score bank.
 9f84 RankRounds Show rounds or ALL for Classic and Speed Mode records.
+b240 AdvanceArt Advance the 80 consecutive motion records in temporary RAM during the story animation.
+b27e RecordKind Both time banks use the timed HUD, caption and name entry.
+b287 TimeCaption Label normal and Tournament time records separately.
+b2d1 Panels Five frames with two-tile strips for art and names in the upper graphics bank.
+b335 LowCorner Test both incident faces and fall back to the diagonal cell only if both are empty.
+b36a CheckFace Use the native lookup for an upper neighbor and the current player extension for rows 19 through 23.
+b385 SoloDrain Below 26 latch a hold until the next live wall drop when multiball drains to one. Both 2 to 1 and 3 to 1 count.
+b3b1 StartRally Allow collisions after the first return. Keep an outstanding D hold across ordinary rebounds.
+b3bb SoloMarch Open early D when a scheduled wall drop commits.
+b47a ArtNext Draw one ending tile from the packed destination table, using the native BDD3 routine.
+b4aa ArtFrames Fifteen frame lists shared by the two directions of the animation.
+b5c0 ArtPositions Pairs of destination bytes with palette in the high bit. Index 2C aliases source offset 53.
+b7f3 SelectBanks Return to the Classic score bank before entering or leaving Tournament.
+b81c SwapRace Exchange the timed Tournament records without touching the original time bank.
+b82d SwapTour Exchange five seven-byte rows and the three-byte best score.
+b836 SeedTournament Duplicate the Classic factory table once during reset.
+b84c PickPanel Translate a panel number to the active records.
+b856 SelectTitle Choose the initials entry label using the saved record kind.
+b866 RankPrint Draw a ranking heading in yellow.
+b86b ScoreFormat Tournament and Classic share the score and round columns.
+b8c3 TallColumn Fit the border to a four-row or six-row panel.
+b8ec CardLabel Center the name below the illustration or beside the marching wall.
+b902 CardArt Draw two-tile strips from the illustration or name table.
+b90f Tips One stationary description per panel.
+b919 ReleaseSticky Consume a fire press once and release every Speed Mode Catch timer.
+b932 YellowFoot After a miss, check a falling ball's visible lower-right pixel in yellow rows only.
 be2b PaintBackground Update one pattern tile while protecting bricks, text, lives and shadows.
 be48 FinalBurst Continue the ending on task 4 after the explosion stopped task 3.
 be52 DrawStats Draw a flat speed meter in columns 9-16 between clear columns 8 and 17.
@@ -244,7 +284,7 @@ c48d Pill Breakanoid falling capsule in slot four. Y zero means absent.
 c680 ScoreBank Which mode owns the native rankings, independent of the gameplay flag.
 c681 OtherRanks Five parked scores with rounds and initials, then the HUD best.
 c6a7 Scene Target background index from zero to three.
-c6a8 WipeLeft Remaining row update ticks from 58 to zero. Near-ball holds and wall movement pause the count.
+c6a8 WipeLeft Remaining rows from 29 to zero. Only wall movement defers the wash.
 c6a9 LastScroll Last observed wall offset for frame scheduling.
 c6aa DropSeed Pseudorandom seed for pill type, advanced only at release.
 c6ab ExtraHits Remaining multiball protection. A split sets five. Ball loss can only lower it.
@@ -264,17 +304,19 @@ c6d2 Clock2 Player two elapsed time, fraction and pill index.
 c6d8 TimeRows Five seven-byte records parked while a score bank is active.
 c6fb DialDelay Resample the dial for twelve frames after entry or a change.
 c6fc Stock Low decimal bytes for P1 and P2 followed by high bytes. Laser in Speed Mode or brick bonus in Breakanoid.
-c700 Mode Zero for Classic and one for Breakanoid.
-c701 Choice Remembered selector row. Classic 0, Speed 1, Breakanoid 2.
+c700 Mode One only for Breakanoid.
+c701 Choice Dial order. Classic, Speed Arkanoid, Tournament, Speed Tournament, Breakanoid.
 c702 PrevDial Stable dial reference for modular travel.
 c703 LastStart Previous active-low Start inputs. Require both released before accepting a press.
 c704 Returns Paddle rank for this life. Saturate at 52 even while the wall keeps moving.
 c706 ShortBat Enables the short Vaus and the extra 10 points per brick.
-c707 InRally Zero while waiting or descending before the first return. One enables brick collisions.
+c707 InRally Zero while serving. Both 1 and 2 allow brick hits. State 2 banks D until a live wall drop below rank 26.
 c708 Phase1 Player one row phase in Breakanoid. Pending Speed Mode launch count until release.
 c709 Phase2 Player two row phase in Breakanoid. Equipped Speed Mode power between rounds.
 c70b Texture Background offset shared by the brick field and paddle area.
 c70c FreezeHits Shared drop and thaw countdown. Each F resets it to six.
 c70f PendingRows Wall drops from recent paddle contacts.
 c710 LowGrid1 Player one rows 19 through 23. In Speed Mode the first thirty bytes save the HUD floor.
-c76b LowGrid2 Player two rows 19 through 23.
+c751 TourRanks Five parked records and the HUD best through C776.
+c777 LowGrid2 Player two rows 19 through 23.
+c7b8 TourTimes Park five seven-byte timed Tournament records through C7DA.

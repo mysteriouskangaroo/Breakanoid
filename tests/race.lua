@@ -43,11 +43,11 @@ emu.register_frame_done(function()
  if f==700 or f==706 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
  if f==740 then dial:set_value(68) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
- if f==739 then assert(u(0xe68a)==0xc0 and u(0xe696)==0xb8) end
- if f==750 then assert(u(0xe696)==0xc0 and u(0xe68a)==0xb8) end
+ if f==739 then assert(u(0xe70a)==0xc0 and u(0xe38a)==0xb8) end
+ if f==750 then assert(u(0xe38a)==0xc0 and u(0xe70a)==0xb8) end
  if f==775 then
-  assert(u(0xe696)==0xc0 and u(0xe6a2)==0xb8 and u(0xc680)==2)
-  assert(screen(0xe41b,"SPEED MODE") and screen(0xe4c3,"---:--.--"))
+  assert(u(0xe38a)==0xc0 and u(0xe718)==0xb8 and u(0xc680)==2)
+  assert(u(0xe38a-58)==0x17 and screen(0xe4c3,"---:--.--"))
   m.video:snapshot()
  end
  if f<1400 then return end

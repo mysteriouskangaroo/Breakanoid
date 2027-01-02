@@ -9,6 +9,10 @@ local f,sounds=0,{}
 local tap=mem:install_write_tap(0xe982,0xe991,"bonus_sounds",function(_,v)
  if f>=1045 then sounds[v]=(sounds[v] or 0)+1 end
 end)
+local ay,reg={},nil
+local port=mem:install_write_tap(0xd000,0xd001,"reward_tones",function(a,v)
+ if a==0xd000 then reg=v elseif reg then ay[reg]=v end
+end)
 local function place(i,y,x,a)
  local p=0xc4a5+4*i
  local q=0xc43d+12*i
@@ -45,6 +49,19 @@ local function clearLast(scene)
  assert(u(0xed83)==1 and u(0xc6ae)==1,"pending refill")
  for k=1,60 do
   park() step()
+  -- Compete with the second wash's wall sound. Check the actual AY ports.
+  if scene==2 and k>=4 and k<=25 then
+   local period=k<7 and 160 or 112
+   local a,b=14,10
+   if k>=21 then a,b=5,3
+   elseif k>=16 then a,b=9,6
+   elseif k>=11 then a,b=12,9
+   elseif k>=7 then a,b=15,12 end
+   assert(ay[0]+256*ay[1]==period and ay[2]+256*ay[3]==period//2,"ping pitch "..k)
+   assert(ay[7]==60 and ay[8]==a and ay[9]==b,"ping envelope "..k)
+  elseif scene==2 and k==26 then
+   assert(ay[8]==0 and ay[9]==0,"ping cutoff")
+  end
   assert(u(0xc6a7)==scene and u(0xc6a8)==0,"early color change")
  end
 end
@@ -52,7 +69,7 @@ local function checkTiles(scene,left)
  local base=({0x86,0x92,0xa2,0xb2})[scene+1]
  local color=({0xe1,0xe9,0xe9,0xf1})[scene+1]
  local icons=0
- local painted=29-left//2
+ local painted=29-left
  local spares=tostring(u(0xed71)-1)
  for x=0,25 do
   local column=base+4*((25-x)%(scene==0 and 3 or 4))
@@ -106,8 +123,17 @@ local function checkTiles(scene,left)
  assert(icons==2)
 end
 local function run()
- assert(tap)
- local holds=0
+ assert(tap and port)
+ local idle,minIdle=0,10000
+ local polls=mem:install_read_tap(0xc435,0xc435,"wash_idle",function(_,v)
+  if v==0 then idle=idle+1 end
+ end)
+ local function tick()
+  idle=0
+  step()
+  assert(polls and idle>=100,"wash idle margin "..idle.." at "..f)
+  minIdle=math.min(minIdle,idle)
+ end
  for clear=1,10 do
   local scene=math.min(clear-1,3)
   local target=math.min(clear,3)
@@ -137,44 +163,65 @@ local function run()
   clearLast(scene)
   local bonus=math.min(9,3*(clear-1)+u(0xc706))
   assert(score()-before==7+bonus,"blue award on clear "..clear)
-  assert(u(0xc6fc)==math.min(clear,3)*0x30 and u(0xc6fe)==0 and u(0xed71)==3+clear,"bonus cap or missing life "..clear)
+  assert(u(0xc6fc)==math.min(clear,3)*0x30 and u(0xc6fe)==0 and u(0xed71)==3+math.min(clear,2),"bonus cap or missing life "..clear)
   if clear==2 or clear==10 then m.video:snapshot() end
-  place(0,228,124,12) step(2)
+  -- On the third refill, let two real balls fly between the new bands.
+  local multi=clear==3
+  if multi then
+   w(0xc46c,1) w(0xc46d,1) w(0xc469,2) w(0xc46a,2)
+   for i=1,2 do
+    w(0xc4a7+4*i,u(0xc4a7)) w(0xc4a8+4*i,u(0xc4a8))
+   end
+   place(1,72,70,2) place(2,72,164,12)
+  end
+  place(0,228,124,12)
+  for k=1,3 do
+   tick()
+   if u(0xed83)==105 then break end
+  end
   assert(u(0xc6a7)==target and u(0xed83)==105,"return "..clear)
   local left=u(0xc6a8)
   if clear<=3 then
-   assert(left>=56 and left<=58,"missing transition")
-   local hold=false
-   for i=1,90 do
+   local t,drops=1,0
+   while t<=15 do
+    assert(left==math.max(0,29-2*t),"wash frame "..t.." rows left "..left)
     checkTiles(target,left)
-    local row=29-left//2
-    local near=row==17 and not hold and left%2==0
-    local y=near and 160 or row<17 and 208 or 130
-    place(0,y,124,2) step()
-    local after=u(0xc6a8)
-    if near then
-     assert(after==left,"painted through ball")
-     holds=holds+1 hold=true
-    else
-     assert(after==left-1,"wipe timing "..left.." to "..after)
+    if multi then
+     assert(u(0xc46c)==1 and u(0xc46d)==1,"multiball lost")
+     if t==4 or t==9 then m.video:snapshot() end
     end
-    left=after
     if left==0 then break end
+    -- Exercise one scheduled drop in the middle of the second wash.
+    if clear==2 and t>=3 and t<8 then place(0,228,124,12) end
+    local phase=u(0xc708)
+    tick()
+    if phase~=u(0xc708) then
+     drops=drops+1
+     assert(clear==2 and drops==1 and u(0xc6a8)==left,"wash during march")
+    else
+     t=t+1
+    end
+    left=u(0xc6a8)
+   end
+   assert(drops==(clear==2 and 1 or 0),"missing march")
+   if multi then
+    assert(u(0xed83)<105,"no trapped ball hits")
+    w(0xc4a9,0) w(0xc4ad,0)
+    w(0xc46c,0) w(0xc46d,0) w(0xc469,0) w(0xc46a,0)
    end
   end
   assert(left==0 and u(0xc6a7)==target,"unfinished or repeated change")
   checkTiles(target,0)
  end
- assert(holds==3 and u(0xc6fc)==0x90 and sounds[0x10]==10,table.concat({holds,u(0xc6fc),sounds[0x10] or 0},","))
- print("PASS fade - ten all-clears, combined +90 cap including short Vaus, three changes on return, paused near ball, permanent red")
+ assert(u(0xc6fc)==0x90 and sounds[0x10]==2 and sounds[0x1e]==8,"bonus or sound")
+ print("PASS fade - ten all-clears, two extra lives, eight later pings, AY levels and cutoff, combined +90 cap, three 15-step washes, one overlapping drop, trapped multiball hits, permanent red, minimum idle polls "..minIdle)
  m:exit()
 end
 local play=coroutine.create(run)
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f<1045 or coroutine.status(play)=="dead" then return end
  local ok,err=coroutine.resume(play)

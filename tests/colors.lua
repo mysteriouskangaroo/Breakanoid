@@ -23,9 +23,12 @@ end
 local function step(n)
  for i=1,n or 1 do coroutine.yield() end
 end
+local function grid() return u(0xed88)+256*u(0xed89) end
 local function board(row,id)
+ local base=grid()
+ local low=u(0xed6f)==5 and 0xc710 or 0xc777
  for i=0,298 do
-  local p=i<234 and 0xed8b+i or 0xc710+i-234
+  local p=i<234 and base+i or low+i-234
   w(p,i//13==row and id or 0)
  end
  w(0xed83,14)
@@ -36,13 +39,13 @@ local function approach(row,x)
 end
 local function clearLast(scene)
  board(-1,0)
- w(0xed8b+3*13+6,21) w(0xed83,2)
+ w(grid()+3*13+6,21) w(0xed83,2)
  approach(3)
  for k=1,10 do
   step()
   if u(0xed83)==1 then break end
  end
- assert(u(0xed83)==1 and u(0xc6ae)==1,"pending refill")
+ assert(u(0xed83)==1 and u(u(0xed6f)==5 and 0xc6ae or 0xc6af)==1,"pending refill")
  for k=1,60 do
   park() step()
   assert(u(0xc6a7)==scene and u(0xc6a8)==0,"early color change")
@@ -69,15 +72,32 @@ local function run()
   assert(u(0xed8b+i)==(i<52 and 21 or (i>=104 and i<156) and 13 or 0),"opening grid "..i)
  end
  m.video:snapshot()
- print("PASS colors - drain before refill, independent boards and colors, green on next P1 serve")
+ -- Spend lives between all-clears, so a cap on lives in hand would fail.
+ -- P1 has earned one and P2 has earned none. Both should reach two.
+ local function clearTurn(player,prior)
+  assert(u(0xed6f)==player and u(0xc6a7)==prior,"wrong turn or scene")
+  local lives=u(0xed71)
+  local active=player==5 and 0xc6fc or 0xc6fd
+  local other=player==5 and 0xc6fd or 0xc6fc
+  local parked=u(other)
+  clearLast(prior)
+  assert(u(0xed71)==lives+(prior<2 and 1 or 0),"extra life after loss "..player.." clear "..(prior+1))
+  assert(u(active)==math.min(prior+1,3)*0x30 and u(other)==parked,"player bonus")
+ end
+ clearTurn(5,1)
+ drain(7) clearTurn(7,0)
+ drain(5) clearTurn(5,2)
+ drain(7) clearTurn(7,1)
+ drain(5) clearTurn(5,3)
+ drain(7) clearTurn(7,2)
+ print("PASS colors - alternating players, green on next P1 serve, two lifetime awards each across drains, independent bonuses and colors")
  m:exit()
 end
 local play=coroutine.create(run)
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 or f==730 or f==736 then sys["Coin 1"]:set_value(f%10==0 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["2 Players Start"]:set_value(f==780 and 1 or 0) end
  if f<1045 or coroutine.status(play)=="dead" then return end
  local ok,err=coroutine.resume(play)

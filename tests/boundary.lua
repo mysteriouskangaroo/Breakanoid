@@ -9,8 +9,7 @@ local function w(a,v) mem:write_u8(a,v) end
 emu.register_frame_done(function()
  f=f+1
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
- if f==740 then dial:set_value(18) end
- if f==756 then dial:set_value(36) end
+ if f==730 or f==744 or f==758 or f==772 then dial:set_value((u(0xc47c)+18)%256) end
  if f==780 or f==786 then sys["1 Player Start"]:set_value(f==780 and 1 or 0) end
  if f==1045 then
   -- Replace the green band with orange one row higher.
@@ -40,11 +39,11 @@ emu.register_frame_done(function()
   -- Row 22 must survive while row 23 is cleared. Include both edges.
   for _,i in ipairs({51,52,54,62,64}) do w(0xc710+i,29) end
   w(0xed83,u(0xed83)+5)
-  w(0xc76b+64,29) -- inactive board
+  w(0xc777+64,29) -- inactive board
   w(0xc4a5,248) w(0xc446,248) w(0xc440,12)
  end
  if f>1063 and u(0xed71)==2 and u(0xc462)==5 and u(0xe730-128*12)==201 and u(0xc448)>0 and u(0xc4a5)==0 then
-  assert(u(0xed83)==66 and u(0xc710+51)==29 and u(0xc76b+64)==29)
+  assert(u(0xed83)==66 and u(0xc710+51)==29 and u(0xc777+64)==29)
   for i=52,64 do
    local p=0xe706+2*(18+i//13)-128*(i%13)
    assert(u(0xc710+i)==0 and u(p)~=201 and u(p-64)~=201,"danger row "..i)

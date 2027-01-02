@@ -41,31 +41,28 @@ emu.register_frame_done(function()
  local t=f-coin
  if t==0 or t==6 then sys["Coin 1"]:set_value(t==0 and 1 or 0) end
  if game==3 then
-  if t==40 then verify(0) dial:set_value((u(0xc47c)+36)%256) end
-  if t==56 then assert(u(0xc680)==2) dial:set_value((u(0xc47c)+36)%256) end
-  if t==72 then verify(1) dial:set_value((u(0xc47c)-36)%256) end
-  if t==88 then assert(u(0xc680)==2) dial:set_value((u(0xc47c)-36)%256) end
-  if t==104 then
-   verify(0)
-   print("PASS ranks - independent HUD, initials, top five, attract cycle and dial changes")
-   m:exit()
+  if t>=40 and t<=168 and (t-40)%16==0 then
+   local panel=4-math.abs(4-(t-40)//16)
+   if panel==0 then verify(0) elseif panel==4 then verify(1)
+   else assert(u(0xc680)==({2,3,4})[panel]) end
+   if t==168 then
+    print("PASS ranks - independent HUD, initials, top five, attract cycle and dial changes")
+    m:exit()
+   else dial:set_value((u(0xc47c)+(t<104 and 36 or -36))%256) end
   end
   return
  end
- if t==40 and game==1 then
+ if t==30 and game==1 then
   factory=live()
   assert(factory:sub(1,7)==string.char(0,0x50,0,5).."SSB")
-  dial:set_value(18)
+ elseif t==30 and game==2 then
+  assert(u(0xc701)==4 and u(0xc680)==1)
  end
- if t==40 and game==2 then
-  assert(u(0xc701)==2 and u(0xc680)==1)
-  dial:set_value((u(0xc47c)-36)%256)
+ if t==30 or t==44 or t==58 or t==72 then
+  if (game==1 and t==44) or (game==2 and t==72) then assert(u(0xc701)==1 and u(0xc680)==2) end
+  dial:set_value((u(0xc47c)+(game==1 and 18 or -18))%256)
  end
- if t==56 then
-  assert(u(0xc701)==1 and u(0xc680)==2)
-  dial:set_value(game==1 and 36 or (u(0xc47c)-36)%256)
- end
- if t==65 then
+ if t==78 then
   if game==1 then
    assert(parked()==factory and live()==initial and screen(0xe4c3,"  1000"))
   else
@@ -82,7 +79,12 @@ emu.register_frame_done(function()
   w(0xc4a5,248) w(0xc446,248) w(0xc440,12)
  end
  if play==279 then
-  assert(screen(game==1 and 0xe50b or 0xe4cb,game==1 and "BREAKANOID" or "ARKANOID"),"entry "..f)
+  if game==1 then
+   m.video:snapshot()
+   assert(screen(0xe5c9,"SUPER BREAKANOID") and screen(0xe50d,"PROGRESSIVE"),"entry "..f)
+  else
+   assert(screen(0xe4cb,"ARKANOID"),"entry "..f)
+  end
 
  end
  if play==319 and game==2 then dial:set_value(52) end
@@ -113,7 +115,8 @@ emu.register_frame_done(function()
    assert(screen(0xe229,"BAA"))
    sawClassic=true
    m.video:snapshot()
-  elseif sawClassic and not sawBoth and screen(0xe699,"FIGHTERS OF BREAKANOID") then
+  elseif sawClassic and not sawBoth and screen(0xe519,"FIGHTERS OF") then
+   assert(screen(0xe5dd,"SUPER BREAKANOID") and screen(0xe521,"PROGRESSIVE"),"attract "..f)
    verify(1)
    columns(true)
    assert(screen(0xe229,"AAA"))

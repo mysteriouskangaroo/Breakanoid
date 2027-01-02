@@ -1,4 +1,4 @@
-; Three modes. All original tasks, IM1, MCU protocol and ROM tests remain.
+; Five modes. All original tasks, IM1, MCU protocol and ROM tests remain.
 ; Race is separate from Mode, the progressive rules flag. The timers
 ; store big-endian minute*64+second, centiseconds, fractional carry
 ; in units of 1/625 centisecond, and the player's next pill index.
@@ -33,7 +33,6 @@ FreezeLimit equ 6          ; reset both counters, including during multiball
 MaxRank     equ 52
 WallRows    equ 23         ; three empty 8-pixel rows before the Vaus
 StartDepth  equ 12         ; lower edge of the second opening band
-LossStop    equ 18         ; last row of the native grid
 LowCells    equ (WallRows-18)*13
 LastLowRow  equ LowCells-13
 ScoreBank   equ $c680       ; EF79 owner. Only score modes swap C4DF-C4E1.
@@ -49,7 +48,9 @@ Lap2        equ Lap1+10
 LapDisplay  equ $e2c2       ; x=144, second line
 TotalDisplay equ $e6c2      ; x=16, second line
 Mode        equ $c700
-Choice      equ $c701      ; panel index: 0 Classic, 1 Speed, 2 Breakanoid
+Choice      equ $c701      ; panel index: 0 Classic, 1 Speed, 2 Tournament, 3 timed Tournament, 4 Breakanoid
+TourTimes   equ $c7b8      ; parked timed Tournament top five through C7DA
+TourRanks   equ $c751      ; 35 record bytes, three HUD bytes
 PrevDial    equ $c702
 LastStart   equ $c703      ; low two active-low Start bits
 ; ColumnBase is idle while the credit loop owns the screen.
@@ -58,7 +59,7 @@ TipDest     equ ColumnBase+2
 DialStep    equ 16
 Returns     equ $c704
 ShortBat    equ $c706
-InRally     equ $c707       ; brick contact enabled after the first return
+InRally     equ $c707       ; 0 serving, 1 rally, 2 rally waiting for a wall drop
 Phase1      equ $c708
 Phase2      equ $c709
 ; In Speed Mode these slots bridge the same player's successful transition.
@@ -316,10 +317,8 @@ RoundLife:
     ld a,($ed72)
     ret
 SelectRules:
-    ld a,(Choice)
-    srl a                  ; only panel 2 uses progressive rules
-    ret
-    defs $0182-$,$ff
+    jp IsProgressive
+    defs $0182-$,0
 EndSession:
     ld a,(Race)
     or a
@@ -374,6 +373,7 @@ SelectScores:
     ret z
     ld (hl),a
     ld de,OtherRanks
+.exchange:
     ld hl,$ef79
     ld b,5*7
     call .swap
@@ -558,7 +558,7 @@ ServeSpeed:
     jp NewRally
     assert $ <= $04fa
     if $ < $04fa
-        defs $04fa-$,$ff
+        defs $04fa-$,0
     endif
     dw SUM0
     assert $ == $04fc
@@ -605,7 +605,7 @@ ResetStock:
     jp $546b
     assert $ <= $0538
     if $ < $0538
-        defs $0538-$,$ff
+        defs $0538-$,0
     endif
 ; The arcade serve spans seven headings in 1/32-turn increments.
 ; R advances five fetches on a retry, so straight down cannot loop.
@@ -1437,7 +1437,7 @@ MapDirectory:
 ExpandGrid:
     ld de,($ed88)
     push hl
-    ld hl,MapDirectory
+    call PickLayouts
     ld a,($ed72)
     add a,a
     call $2050
@@ -1490,8 +1490,8 @@ ResetClocks:
     ld (hl),a
     ldir
     ld a,(Choice)
-    cp 1
-    jr nz,.clear
+    and 1
+    jr z,.clear
     ld (Race),a
     call CleanHUD
 .clear:
@@ -1512,7 +1512,7 @@ NewLap:
     ret
     assert $ <= $109a
     if $ < $109a
-        defs $109a-$,$ff
+        defs $109a-$,0
     endif
 ; Round 5 in the native tile order. ExpandGrid decodes the copy spans.
 Packed05:
@@ -1570,7 +1570,8 @@ Packed05:
     jr nz,$113e
     set 0,a
     res 2,a
-    ld ($c4c0),a
+    assert $ == $1130
+    call ReleaseSticky
     xor a
     ld (ix+$0b),a
     ld a,$03
@@ -2227,7 +2228,7 @@ ReturnPolicy:
     or a
     jr z,.finish
     ; The first real contact counts as return one and enables bricks.
-    ld (InRally),a
+    call StartRally
     push hl
     push de
     push bc
@@ -2250,7 +2251,7 @@ SpareDigit:
     assert $ == $16f3
 ; ScoreBank 2 exchanges just the five records with a parked table.
 ; The ordinary two-bank exchange still owns the score HUD bytes.
-SelectBanks:
+StandardBanks:
     ld hl,ScoreBank
     cp (hl)
     ret z
@@ -2306,7 +2307,7 @@ RallyContact:
     jp $0962
     assert $ <= $1752
     if $ < $1752
-        defs $1752-$,$ff
+        defs $1752-$,0
     endif
 ; Round 7 in the native tile order. ExpandGrid decodes the copy spans.
 Packed07:
@@ -2406,121 +2407,184 @@ PowerOn:
     db $0a,$49,$2e,$4f,$20,$45,$52,$52,$4f,$52,$2e,$0e,$48,$41,$52,$44 ; 1880
     db $57,$41,$52,$45,$20,$43,$48,$45,$43,$4b,$1c,$57,$41,$49,$54,$20 ; 1890
     db $55,$4e,$54,$49,$4c,$20,$54,$49,$4d,$45,$52,$20,$52,$45,$41,$43 ; 18a0
-    db $48,$45,$53,$20,$27,$30,$27,$07,$54,$49,$4d,$45,$52,$20,$3a,$af ; 18b0
-    db $32,$08,$d0,$06,$00,$11,$00,$80,$78,$2f,$3c,$f5,$21,$09,$19,$cd ; 18c0
-    db $50,$20,$4e,$cb,$21,$cb,$21,$cb,$21,$cb,$21,$f1,$f5,$21,$09,$1b ; 18d0
-    db $cd,$50,$20,$7e,$b1,$12,$13,$f1,$21,$09,$1d,$cd,$50,$20,$7e,$cb ; 18e0
-    db $27,$cb,$27,$cb,$27,$cb,$27,$12,$13,$10,$cd,$af,$cb,$f7,$32,$08 ; 18f0
-    db $d0,$cd,$09,$1f,$af,$32,$08,$d0,$c9,$00,$0f,$0f,$0f,$00,$00,$00 ; 1900
-    db $0f,$00,$0f,$0b,$0b,$00,$00,$00,$0b,$00,$0f,$07,$07,$00,$00,$00 ; 1910
-    db $07,$00,$00,$04,$04,$00,$00,$00,$04,$00,$00,$00,$00,$00,$00,$00 ; 1920
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1930
-    db $00,$00,$03,$0a,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1940
-    db $00,$00,$00,$0f,$0f,$0b,$08,$06,$00,$00,$00,$0f,$0f,$0b,$08,$06 ; 1950
-    db $00,$00,$00,$0f,$0f,$0b,$08,$06,$00,$00,$00,$0f,$0f,$0b,$08,$06 ; 1960
-    db $00,$00,$0f,$0f,$0b,$00,$00,$00,$00,$00,$0f,$00,$00,$0f,$0b,$00 ; 1970
-    db $00,$00,$0f,$00,$00,$00,$00,$0f,$0b,$00,$00,$0f,$0f,$0c,$09,$0f ; 1980
-    db $00,$00,$00,$0f,$00,$00,$00,$0f,$0a,$00,$00,$0f,$00,$00,$00,$00 ; 1990
-    db $00,$00,$00,$0f,$0f,$0f,$0a,$00,$00,$00,$00,$0f,$0f,$0f,$0d,$00 ; 19a0
-    db $00,$00,$00,$0f,$0f,$00,$00,$0f,$0c,$00,$00,$0f,$0d,$0b,$08,$05 ; 19b0
-    db $0f,$02,$04,$06,$08,$0a,$0c,$0e,$0f,$00,$00,$0e,$0f,$00,$00,$0f ; 19c0
-    db $00,$00,$00,$0f,$0f,$0f,$0c,$09,$08,$00,$00,$0f,$0f,$0c,$0a,$0f ; 19d0
-    db $00,$00,$00,$0f,$0f,$0f,$0d,$0b,$09,$0f,$00,$00,$00,$00,$00,$00 ; 19e0
-    db $00,$0f,$00,$00,$00,$00,$00,$00,$00,$0f,$05,$0d,$00,$00,$00,$00 ; 19f0
-    db $00,$00,$00,$0f,$0f,$08,$00,$00,$05,$00,$0f,$0f,$0f,$00,$00,$00 ; 1a00
-    db $0f,$00,$0f,$00,$0f,$0f,$08,$0a,$00,$00,$00,$0f,$0d,$0b,$09,$07 ; 1a10
-    db $0a,$00,$00,$0f,$0d,$0b,$09,$07,$0a,$00,$00,$0f,$0d,$0b,$09,$07 ; 1a20
-    db $0a,$00,$00,$0f,$0d,$0b,$09,$07,$0a,$00,$00,$0f,$0d,$0b,$09,$07 ; 1a30
-    db $0a,$00,$00,$0f,$0d,$0b,$09,$07,$09,$00,$00,$00,$00,$00,$00,$00 ; 1a40
-    db $00,$00,$00,$0f,$0f,$0b,$08,$06,$00,$00,$00,$0f,$0f,$0b,$08,$06 ; 1a50
-    db $00,$00,$00,$0f,$0f,$0b,$08,$06,$00,$00,$00,$0f,$0f,$0b,$08,$06 ; 1a60
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1a70
-    db $00,$00,$00,$0f,$0a,$07,$00,$00,$00,$00,$00,$0f,$0d,$0b,$09,$07 ; 1a80
-    db $0a,$00,$00,$0f,$0f,$0c,$0a,$08,$07,$00,$00,$0f,$0b,$09,$08,$0f ; 1a90
-    db $00,$00,$0f,$05,$05,$05,$02,$0c,$09,$00,$0f,$06,$06,$06,$04,$0d ; 1aa0
-    db $0a,$00,$0f,$07,$07,$07,$06,$0e,$0b,$00,$0f,$08,$08,$08,$08,$0f ; 1ab0
-    db $0c,$00,$0f,$00,$00,$00,$00,$0b,$08,$00,$00,$0f,$0d,$0b,$09,$07 ; 1ac0
-    db $08,$00,$00,$0f,$0d,$0b,$09,$07,$07,$00,$00,$0f,$0d,$0b,$09,$07 ; 1ad0
-    db $06,$00,$00,$0f,$0d,$0b,$09,$07,$05,$00,$00,$00,$00,$00,$00,$00 ; 1ae0
-    db $00,$00,$0f,$00,$00,$00,$00,$0b,$08,$00,$0f,$00,$00,$00,$00,$00 ; 1af0
-    db $00,$00,$00,$0f,$0d,$0b,$09,$07,$00,$00,$0f,$00,$0f,$0f,$0f,$00 ; 1b00
-    db $0f,$00,$00,$00,$0b,$0b,$0b,$00,$0b,$00,$0f,$00,$07,$07,$07,$00 ; 1b10
-    db $07,$00,$0f,$00,$04,$04,$04,$00,$04,$00,$0f,$00,$00,$00,$00,$00 ; 1b20
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$07,$05,$03,$03,$00 ; 1b30
-    db $00,$00,$03,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1b40
-    db $00,$00,$00,$0f,$05,$02,$08,$06,$00,$00,$00,$0f,$05,$02,$08,$06 ; 1b50
-    db $00,$00,$00,$0f,$05,$02,$08,$06,$08,$00,$00,$0f,$05,$02,$08,$06 ; 1b60
-    db $0f,$00,$0f,$00,$00,$0f,$0b,$0f,$0b,$00,$0f,$0f,$0b,$00,$00,$0f ; 1b70
-    db $0b,$00,$0f,$0f,$0b,$0f,$0b,$00,$00,$00,$00,$0f,$00,$00,$00,$0a ; 1b80
-    db $00,$00,$00,$0f,$0f,$0a,$08,$00,$00,$00,$00,$0f,$0a,$08,$00,$00 ; 1b90
-    db $00,$00,$00,$0f,$0f,$00,$00,$00,$00,$00,$00,$0f,$0f,$0a,$08,$0f ; 1ba0
-    db $0a,$00,$00,$0f,$0f,$0f,$0a,$00,$00,$00,$00,$0f,$0b,$07,$00,$00 ; 1bb0
-    db $05,$02,$04,$06,$08,$0a,$0c,$0e,$00,$00,$00,$0e,$08,$0f,$0f,$00 ; 1bc0
-    db $07,$00,$00,$0f,$00,$0f,$0c,$09,$08,$00,$00,$0f,$09,$0f,$0f,$09 ; 1bd0
-    db $08,$00,$00,$0f,$09,$0f,$0c,$0a,$08,$0f,$00,$00,$00,$00,$00,$00 ; 1be0
-    db $00,$0f,$00,$0a,$08,$06,$06,$00,$00,$0f,$05,$00,$00,$00,$00,$00 ; 1bf0
-    db $00,$00,$00,$0f,$05,$08,$00,$08,$05,$00,$0f,$00,$0f,$0f,$0f,$00 ; 1c00
-    db $0f,$00,$00,$00,$0f,$05,$08,$00,$0b,$00,$00,$00,$00,$00,$00,$00 ; 1c10
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1c20
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1c30
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1c40
-    db $00,$00,$00,$0f,$05,$02,$08,$06,$00,$00,$00,$0f,$05,$02,$08,$06 ; 1c50
-    db $00,$00,$00,$0f,$05,$02,$08,$06,$08,$00,$00,$0f,$05,$02,$08,$06 ; 1c60
-    db $0f,$00,$0f,$08,$00,$00,$00,$00,$00,$00,$0f,$08,$00,$00,$00,$00 ; 1c70
-    db $00,$00,$00,$0f,$0a,$07,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1c80
-    db $00,$00,$00,$08,$07,$00,$00,$00,$00,$00,$00,$0f,$0b,$09,$08,$00 ; 1c90
-    db $00,$00,$04,$07,$05,$00,$00,$0b,$08,$00,$03,$07,$05,$00,$00,$0b ; 1ca0
-    db $08,$00,$02,$07,$05,$00,$00,$0b,$08,$00,$01,$07,$05,$00,$00,$0b ; 1cb0
-    db $08,$00,$0f,$07,$05,$00,$00,$0b,$08,$00,$00,$00,$00,$00,$00,$00 ; 1cc0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1cd0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$0a,$09,$06,$00,$00 ; 1ce0
-    db $00,$00,$05,$07,$05,$00,$00,$0b,$08,$00,$0f,$0f,$0a,$08,$0f,$00 ; 1cf0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$0f,$00,$0f,$00,$00,$0f,$00,$0f ; 1d00
-    db $0f,$00,$00,$00,$00,$0b,$00,$0b,$0b,$00,$00,$00,$00,$07,$00,$07 ; 1d10
-    db $07,$00,$0f,$00,$00,$04,$00,$04,$04,$00,$00,$00,$00,$00,$00,$00 ; 1d20
-    db $00,$00,$08,$07,$06,$05,$04,$03,$00,$00,$00,$00,$00,$00,$09,$04 ; 1d30
-    db $00,$00,$03,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1d40
-    db $00,$00,$00,$0f,$00,$00,$08,$06,$00,$00,$00,$0f,$00,$00,$08,$06 ; 1d50
-    db $09,$00,$00,$0f,$00,$00,$08,$06,$0f,$00,$00,$0f,$00,$00,$08,$06 ; 1d60
-    db $0f,$00,$0f,$00,$00,$0f,$0f,$00,$00,$00,$0f,$00,$00,$00,$00,$0f ; 1d70
-    db $0f,$00,$0f,$0f,$0f,$00,$00,$00,$00,$00,$00,$0f,$00,$00,$00,$0a ; 1d80
-    db $00,$00,$00,$0f,$00,$00,$00,$00,$00,$00,$00,$0f,$0f,$0f,$0c,$0a ; 1d90
-    db $00,$00,$00,$0f,$00,$00,$00,$0f,$0a,$00,$00,$0f,$00,$00,$00,$00 ; 1da0
-    db $00,$00,$00,$0f,$00,$0f,$0f,$0f,$0c,$00,$00,$0f,$0f,$0f,$0b,$07 ; 1db0
-    db $00,$02,$04,$06,$08,$0a,$0c,$0e,$00,$00,$00,$0e,$00,$0f,$00,$00 ; 1dc0
-    db $0f,$00,$00,$0f,$0f,$00,$0c,$09,$08,$00,$00,$0f,$00,$0f,$0a,$09 ; 1dd0
-    db $0f,$00,$00,$0f,$0f,$0c,$00,$00,$00,$0f,$0b,$0a,$09,$08,$07,$06 ; 1de0
-    db $00,$0f,$00,$00,$00,$00,$0c,$07,$00,$0f,$05,$00,$00,$00,$00,$00 ; 1df0
-    db $00,$00,$00,$0f,$00,$08,$07,$00,$05,$02,$0f,$00,$00,$0f,$00,$0f ; 1e00
-    db $0f,$02,$00,$00,$0f,$00,$08,$00,$0b,$00,$00,$00,$00,$00,$00,$00 ; 1e10
-    db $06,$00,$00,$00,$00,$00,$00,$00,$08,$00,$00,$00,$00,$00,$00,$00 ; 1e20
-    db $0a,$00,$00,$00,$00,$00,$00,$00,$0c,$00,$00,$00,$00,$00,$00,$00 ; 1e30
-    db $0f,$00,$00,$00,$00,$00,$00,$00,$0d,$00,$00,$00,$00,$00,$00,$00 ; 1e40
-    db $00,$00,$00,$0f,$00,$00,$08,$06,$00,$00,$00,$0f,$00,$00,$08,$06 ; 1e50
-    db $0c,$00,$00,$0f,$00,$00,$08,$06,$0f,$00,$00,$0f,$00,$00,$08,$06 ; 1e60
-    db $0f,$00,$00,$00,$00,$00,$00,$00,$00,$02,$00,$00,$00,$00,$00,$00 ; 1e70
-    db $00,$00,$00,$0f,$0a,$07,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00 ; 1e80
-    db $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$0f,$0b,$09,$08,$00 ; 1e90
-    db $00,$02,$00,$0b,$0a,$08,$00,$0b,$08,$02,$00,$0b,$0a,$08,$00,$0b ; 1ea0
-    db $08,$02,$00,$0b,$0a,$08,$00,$0b,$08,$02,$00,$0b,$0a,$08,$00,$0b ; 1eb0
-    db $08,$02,$00,$0b,$0a,$08,$00,$0b,$08,$00,$00,$00,$00,$00,$00,$00 ; 1ec0
-    db $0b,$00,$00,$00,$00,$00,$00,$00,$09,$00,$00,$00,$00,$00,$00,$00 ; 1ed0
-    db $07,$00,$00,$00,$00,$00,$00,$00,$05,$02,$00,$0f,$09,$06,$00,$00 ; 1ee0
-    db $00,$02,$00,$0b,$0a,$08,$00,$0b,$08,$00,$0f,$00,$00,$00,$0f,$00 ; 1ef0
-    db $00,$00,$00,$00,$00,$00,$00,$00,$0f,$06,$00,$11,$00,$80,$78,$2f ; 1f00
-    db $3c,$f5,$21,$09,$1a,$cd,$50,$20,$4e,$cb,$21,$cb,$21,$cb,$21,$cb ; 1f10
-    db $21,$f1,$f5,$21,$09,$1c,$cd,$50,$20,$7e,$b1,$12,$13,$f1,$21,$09 ; 1f20
-    db $1e,$cd,$50,$20,$7e,$cb,$27,$cb,$27,$cb,$27,$cb,$27,$12,$13,$10 ; 1f30
-    db $cd,$c9,$00,$00 ; 1f40
-    assert $ == $1f44
-; Keep the standard ranking text routine and color attributes.
-ClassicTitle:
-    db 8,"ARKANOID"
+    db $48,$45,$53,$20,$27,$30,$27,$07,$54,$49,$4d,$45,$52,$20,$3a ; 18b0
+    assert $ == $18bf
+; The fixed-PROM World board has no palette RAM. The orphan palette
+; writer and three RGB lookup planes here have no task or call site.
+; Keep the preceding startup diagnostics and the original page sums.
+TourDirectory:
+    dw Tour01,Tour02,Tour03,Tour04,Tour05,Tour06,Tour07,Tour08
+    dw Tour09,Tour10,Tour11,Tour12,Tour13,Tour14,Tour15,Tour16
+    dw Tour17,Tour18,Tour19,Tour20,Tour21,Tour22,Tour23,Tour24
+    dw Tour25,Tour26,Tour27,Tour28,Tour29,Tour30,Tour31,Tour32
+Tour01:
+    db $00,$b3,$01,$03,$8d,$01,$02,$06,$0a,$03,$0e,$12,$16,$03,$1a,$1e
+    db $02,$83,$0d,$05,$83,$0d,$11,$16,$03,$19,$84,$0d,$01,$05,$09,$83
+    db $1a,$15,$83,$0d,$01,$8b,$27,$88,$1a,$0d,$11,$83,$1a,$1d,$8e,$1a
+    db $8d,$4e,$8e,$67,$00,$c0,$01,$7f
+Tour02:
+    db $00,$b4,$01,$03,$15,$83,$02,$11,$11,$11,$12,$11,$11,$00,$00,$16
+    db $03,$83,$02,$01,$01,$02,$01,$01,$01,$8f,$1a,$15,$84,$28,$83,$17
+    db $8d,$1a,$11,$84,$34,$85,$15,$88,$1a,$85,$15,$88,$1a,$84,$47,$02
+    db $8b,$1a,$12,$86,$03,$86,$34,$85,$1c,$02,$85,$34,$12,$12,$84,$7e
+    db $84,$84,$a8,$c2,$7f
+Tour03:
+    db $00,$c0,$01,$ff,$8c,$01,$87,$13,$87,$55,$06,$05,$83,$01,$ff,$84
+    db $05,$06,$00,$8d,$1a,$0d,$0d,$0e,$00,$86,$30,$0d,$0e,$0d,$8e,$34
+    db $11,$11,$12,$11,$11,$ff,$11,$84,$07,$88,$61,$89,$68,$87,$5b,$91
+    db $68,$16,$15,$83,$01,$ff,$84,$05,$16,$8e,$68,$01,$01,$00,$88,$99
+    db $01,$02,$7f
+Tour04:
+    db $00,$a4,$01,$12,$8a,$0a,$12,$87,$0c,$1d,$84,$01,$89,$0c,$8a,$0e
+    db $1d,$88,$01,$8b,$0c,$09,$09,$83,$66,$89,$0c,$84,$0e,$87,$18,$87
+    db $0d,$ff,$1e,$ff,$9e,$0d,$8c,$41,$8f,$0d,$00,$8c,$75,$88,$a4,$89
+    db $a8,$11,$83,$01,$83,$06,$85,$07,$7f
+Tour05:
+    db $00,$c0,$01,$03,$1d,$1d,$83,$05,$ff,$03,$00,$00,$1d,$1d,$03,$1d
+    db $85,$0e,$84,$0c,$1e,$03,$1d,$85,$04,$00,$86,$0c,$1e,$85,$1e,$1d
+    db $87,$06,$86,$2c,$83,$30,$1e,$8a,$2e,$8c,$48,$93,$54,$87,$60,$8d
+    db $40,$94,$54,$8b,$2e,$8f,$54,$7f
+Tour06:
+    db $00,$b4,$01,$03,$84,$01,$86,$06,$83,$0d,$84,$11,$87,$06,$83,$16
+    db $16,$00,$03,$86,$06,$84,$14,$1d,$00,$86,$06,$8e,$27,$8d,$41,$ab
+    db $5b,$15,$85,$5b,$15,$86,$5b,$1e,$00,$85,$06,$aa,$5b,$7f
+Tour07:
+    db $00,$9a,$01,$ff,$84,$01,$86,$06,$ba,$0d,$00,$88,$07,$84,$4c,$02
+    db $06,$0a,$00,$87,$4e,$00,$1a,$1e,$84,$0e,$85,$5b,$00,$12,$16,$86
+    db $0e,$85,$0d,$0e,$86,$0e,$86,$0d,$0a,$86,$0e,$85,$1a,$87,$0e,$86
+    db $34,$86,$0e,$00,$93,$68,$86,$01,$92,$0d,$7f
+Tour08:
+    db $00,$b6,$01,$03,$03,$85,$05,$86,$0c,$16,$16,$03,$85,$05,$85,$19
+    db $15,$15,$03,$85,$05,$8c,$27,$93,$40,$8c,$20,$11,$12,$86,$07,$11
+    db $03,$85,$06,$85,$5b,$12,$11,$88,$62,$03,$8b,$42,$03,$0d,$03,$88
+    db $80,$84,$0d,$86,$1b,$03,$1d,$1d,$85,$27,$85,$09,$83,$0d,$87,$96
+    db $1e,$1d,$03,$83,$a7,$8a,$b0,$7f
+Tour09:
+    db $00,$ff,$00,$8a,$01,$9d,$0d,$06,$0a,$0e,$12,$00,$16,$1a,$1e,$02
+    db $84,$27,$83,$0c,$16,$00,$83,$0c,$06,$84,$34,$83,$0c,$1a,$00,$83
+    db $0c,$0a,$84,$41,$12,$83,$23,$00,$02,$83,$2d,$90,$4e,$03,$8a,$01
+    db $00,$00,$98,$1a,$90,$8f,$1e,$1a,$16,$12,$00,$0e,$0a,$06,$85,$75
+    db $83,$0c,$0e,$00,$83,$0c,$1e,$84,$a9,$83,$0c,$0a,$00,$83,$0c,$1a
+    db $85,$75,$83,$23,$00,$02,$83,$2d,$90,$c3,$8b,$01,$7f
+Tour10:
+    db $00,$b8,$01,$05,$05,$05,$8b,$0c,$06,$05,$05,$8a,$18,$15,$15,$87
+    db $1c,$03,$84,$0c,$83,$0e,$03,$84,$30,$03,$05,$15,$16,$85,$0d,$05
+    db $83,$3c,$84,$1a,$05,$84,$1a,$83,$46,$86,$0d,$16,$84,$1a,$89,$34
+    db $83,$22,$86,$66,$84,$01,$8b,$5c,$8e,$76,$05,$ac,$be,$7f
+Tour11:
+    db $00,$b3,$01,$ff,$ff,$ff,$83,$04,$87,$06,$a7,$0d,$8d,$68,$1d,$1d
+    db $83,$04,$1e,$83,$07,$86,$0b,$03,$03,$83,$54,$86,$07,$19,$19,$85
+    db $04,$1a,$85,$07,$8d,$1a,$0d,$0d,$00,$00,$0e,$0d,$85,$07,$0d,$0e
+    db $8d,$34,$09,$0a,$83,$04,$09,$00,$0a,$09,$84,$07,$8d,$4e,$11,$11
+    db $84,$04,$87,$07,$7f
+Tour12:
+    db $00,$99,$01,$03,$15,$15,$15,$03,$84,$08,$11,$11,$11,$03,$8d,$0d
+    db $00,$03,$16,$03,$86,$23,$12,$03,$00,$8b,$0d,$85,$2e,$88,$3e,$86
+    db $05,$03,$0d,$0d,$0d,$03,$87,$15,$86,$0d,$8a,$60,$0e,$03,$00,$96
+    db $0d,$89,$30,$09,$09,$09,$03,$84,$45,$05,$05,$05,$03,$86,$0d,$00
+    db $86,$0d,$83,$1b,$87,$82,$05,$84,$82,$0a,$87,$8f,$06,$8e,$82,$8e
+    db $8f,$7f
+Tour13:
+    db $00,$b3,$01,$03,$84,$01,$89,$08,$03,$1e,$1e,$1e,$03,$8a,$14,$19
+    db $19,$19,$85,$20,$86,$2a,$16,$16,$16,$83,$2e,$88,$38,$11,$11,$11
+    db $03,$8a,$44,$0e,$0e,$0e,$03,$8a,$50,$09,$09,$09,$8b,$54,$06,$06
+    db $06,$03,$8f,$68,$c0,$01,$7f
+Tour14:
+    db $00,$d0,$01,$ff,$83,$01,$85,$05,$88,$10,$89,$05,$00,$12,$84,$0d
+    db $16,$00,$8e,$1a,$8d,$34,$a4,$59,$89,$51,$8b,$49,$0e,$84,$68,$1a
+    db $8b,$70,$93,$8d,$7f
+Tour15:
+    db $00,$db,$01,$03,$8a,$01,$83,$0d,$8a,$02,$94,$1a,$1e,$93,$1a,$88
+    db $18,$1e,$9d,$34,$a8,$68,$7f
+Tour16:
+    db $00,$db,$01,$ff,$8a,$02,$90,$67,$12,$00,$11,$86,$04,$ab,$34,$15
+    db $00,$16,$86,$04,$9b,$68,$9b,$cf,$7f
+Tour17:
+    db $00,$b4,$01,$ff,$8a,$0a,$92,$0d,$1e,$84,$01,$89,$0d,$03,$03,$03
+    db $9b,$0d,$90,$34,$9f,$5b,$ff,$86,$01,$8d,$75,$00,$9d,$0d,$8a,$01
+    db $00,$7f
+Tour18:
+    db $00,$aa,$01,$01,$01,$06,$05,$09,$87,$30,$03,$01,$05,$05,$09,$09
+    db $03,$87,$3e,$84,$0c,$0d,$88,$1a,$05,$09,$0a,$0d,$0d,$88,$1a,$83
+    db $18,$0d,$11,$88,$34,$84,$0c,$11,$88,$34,$0d,$0d,$12,$11,$15,$88
+    db $4e,$83,$18,$15,$15,$88,$4e,$84,$0c,$19,$88,$68,$11,$15,$16,$19
+    db $19,$88,$68,$83,$18,$19,$1d,$88,$82,$84,$0c,$1d,$88,$82,$19,$19
+    db $1e,$1d,$01,$88,$9c,$83,$18,$01,$01,$88,$9c,$84,$0c,$05,$84,$e6
+    db $7f
+Tour19:
+    db $00,$99,$01,$1e,$1d,$1d,$1d,$88,$04,$1d,$8d,$27,$ff,$84,$01,$88
+    db $08,$8d,$41,$1a,$19,$19,$1a,$83,$02,$86,$03,$90,$5b,$ff,$86,$01
+    db $90,$72,$09,$0a,$84,$02,$0a,$09,$09,$84,$03,$a7,$68,$11,$83,$01
+    db $12,$83,$03,$12,$84,$09,$a7,$68,$7f
+Tour20:
+    db $00,$b8,$01,$03,$03,$03,$8a,$0c,$1d,$19,$19,$03,$8b,$0c,$15,$15
+    db $03,$87,$25,$84,$0c,$11,$03,$8b,$0c,$11,$0d,$03,$86,$19,$15,$16
+    db $12,$12,$0d,$87,$0d,$15,$15,$12,$12,$0e,$0d,$09,$87,$0d,$11,$12
+    db $0e,$0e,$09,$87,$0d,$11,$11,$0e,$0e,$0a,$09,$05,$87,$0d,$0d,$0d
+    db $09,$09,$05,$05,$87,$4f,$85,$0c,$88,$68,$84,$18,$01,$89,$83,$84
+    db $0c,$91,$a9,$7f
+Tour21:
+    db $00,$b6,$01,$ff,$00,$ff,$02,$83,$04,$85,$0b,$8a,$15,$83,$18,$84
+    db $15,$06,$84,$1f,$ff,$90,$32,$84,$36,$0a,$83,$32,$88,$36,$8e,$3c
+    db $0e,$8c,$46,$8c,$25,$ff,$11,$84,$66,$8e,$4e,$87,$68,$16,$85,$68
+    db $8d,$82,$87,$9c,$03,$ff,$91,$32,$00,$7f
+Tour22:
+    db $00,$ac,$01,$03,$98,$0d,$03,$1d,$03,$8b,$26,$1e,$03,$89,$31,$03
+    db $1d,$1d,$1d,$03,$03,$85,$0a,$03,$1e,$86,$01,$83,$0a,$83,$30,$87
+    db $01,$85,$38,$89,$1a,$86,$65,$86,$18,$88,$73,$86,$18,$88,$1a,$84
+    db $03,$88,$18,$03,$85,$05,$86,$32,$88,$07,$85,$69,$87,$7b,$03,$8e
+    db $a3,$7f
+Tour23:
+    db $00,$b9,$01,$ff,$8a,$3b,$03,$03,$83,$03,$88,$0b,$83,$1a,$84,$12
+    db $86,$0b,$05,$06,$00,$06,$05,$85,$21,$85,$08,$ff,$84,$12,$83,$16
+    db $83,$13,$1d,$1e,$00,$1e,$1d,$85,$0b,$85,$08,$ff,$84,$12,$83,$16
+    db $83,$13,$0d,$0e,$00,$0e,$0d,$85,$0b,$85,$08,$ff,$84,$12,$83,$16
+    db $83,$13,$11,$12,$00,$12,$11,$85,$0b,$85,$08,$ff,$84,$12,$83,$16
+    db $11,$87,$82,$85,$0b,$86,$8a,$88,$82,$8b,$a3,$7f
+Tour24:
+    db $00,$b3,$01,$03,$8d,$01,$02,$02,$06,$06,$0a,$0a,$0e,$0e,$12,$12
+    db $16,$03,$03,$1d,$01,$01,$05,$05,$09,$09,$0d,$0d,$11,$11,$83,$0d
+    db $89,$0e,$83,$0d,$19,$8a,$0e,$83,$0d,$83,$0e,$83,$7a,$83,$2a,$83
+    db $0d,$15,$19,$19,$84,$0d,$84,$38,$83,$0d,$83,$0e,$83,$94,$83,$46
+    db $83,$0d,$11,$15,$15,$84,$0d,$84,$54,$83,$0d,$84,$0e,$85,$46,$83
+    db $0d,$0e,$84,$0e,$1a,$84,$54,$02,$03,$03,$0d,$0d,$89,$1c,$03,$03
+    db $0a,$84,$7c,$16,$84,$54,$1e,$8e,$a8,$7f
+Tour25:
+    db $00,$b3,$01,$ff,$02,$ff,$06,$ff,$0a,$ff,$0e,$ff,$12,$ff,$16,$ff
+    db $ff,$03,$8b,$02,$8e,$27,$01,$ff,$05,$ff,$09,$ff,$0d,$ff,$11,$ff
+    db $15,$ff,$8d,$34,$a7,$1a,$00,$cd,$01,$7f
+
+PickLayouts:
+    ld hl,MapDirectory
+    ld a,(ScoreBank)
+    cp 3
+    ret c
+    ld a,($ed72)
+    cp 32                 ; shared DOH stage
+    ret nc
+    ld hl,TourDirectory
+    ret
+IsProgressive:
+    ld a,(Choice)
+    cp 4
+    ld a,1
+    ret z
+    xor a
+    ret
+PanelIds:
+    db 0,2,3,4,1
+    assert $ == $1f3d
+ClassicRank:
+    ld hl,ClassicTitle
+    ld de,$e4ca
+    jp RankPrint
+ProgressFighters:
+    db 11,"FIGHTERS OF"
+; The native printer leaves HL at the following line.
 ProgressTitle:
-    db 10,"BREAKANOID"
-; A separate attract caption is centered one tile farther left.
-ProgressCaption:
-    db 22,"FIGHTERS OF BREAKANOID"
+    db 16,"SUPER BREAKANOID"
+    db 11,"PROGRESSIVE"
+    assert $ == $1f6f
 MenuScores:
     ld a,(Choice)
     push af
@@ -2584,18 +2648,23 @@ BallCount:
     inc hl
     add a,(hl)
     ret
+; The permanent per-player bonus survives every drain. After AddStock,
+; +30 and +60 identify the first two clears. +90 means third or later.
+; Return the command for the native queue in A.
 EarnLife:
+    xor a
+    ld ($e5fe),a           ; refresh spares and the +90 award on clear three
+    call AddStock
+    cp $90
+    ld a,ClearChime
+    ret nc
     ld hl,$ed71
     inc (hl)
-    jr nz,.paint
-    dec (hl)               ; no wrap at 255
-.paint:
-    xor a
-    ld ($e5fe),a           ; invalidate the RANK label and spare count
-    jp AddStock
+    ld a,$10
+    ret
     assert $ <= $1fd4
     if $ < $1fd4
-        defs $1fd4-$,$ff
+        defs $1fd4-$,0
     endif
 ; Round 8 in the native tile order. ExpandGrid decodes the copy spans.
 Packed08:
@@ -2604,7 +2673,7 @@ Packed08:
     db $8c,$46,$12,$00,$8a,$5b,$ff,$16,$ff,$8b,$65,$1a,$85,$b0,$8d,$68
     db $8d,$82,$8b,$9c,$90,$da,$7f
 ; Only Breakanoid uses the permanent bonus. Its low BCD byte grows by
-; thirty per clear up to 90. The extra life and sound still apply at cap.
+; thirty per clear up to 90. Return that new value in A, even at cap.
 AddStock:
     ld hl,Stock
     call PlayerByte
@@ -2829,26 +2898,22 @@ ExtraMotion:
     or a
     jp nz,FixedSpeed
     jp $10ca
-; Do not paint near any of the three balls.
-NearBall:
-    ld hl,$c4a5
-    ld b,3
-    ld de,4
-.loop:
-    ld a,(hl)
+; The stock queue accepts IDs below E0 and ignores IDs 1E through DF.
+; Keep the original table for 00..1D. Dispatch only the new ID directly
+; to the same priority and slot checks with D=ID, BC=voice, A=type.
+ClearChime  equ $1e
+EffectGate:
+    cp ClearChime
+    jp c,$660c
+    ret nz
+    ld a,(Mode)
     or a
-    jr z,.next
-    srl a
-    srl a
-    srl a
-    sub c
-    cp 7
-    ret c
-.next:
-    add hl,de
-    djnz .loop
-    or a
-    ret
+    ret z
+    ld d,ClearChime
+    ld bc,ClearVoice
+    ld a,(bc)
+    jp $6638
+    defs $2317-$,0
 
 ; B = digit palette/bank, C = zero tile. A scene repaint or a
 ; palette change invalidates the stationary label in column 5.
@@ -2971,47 +3036,38 @@ LossBurst:
     ld a,($ed71)
     cp 2
     ret c                 ; no next serve for this player
-    call LowOccupied      ; rows 19-23 cannot change before row 18 fills
+    call LowOccupied      ; any surviving brick in rows 19-23 blocks the march
     ret nz
 LossDepth:
-    ld hl,($ed88)
-    ld de,(LossStop-1)*13
-    add hl,de
-    ld b,13
-    xor a
-.limit:
-    or (hl)
-    inc hl
-    djnz .limit
-    ret nz
-
-    ; Median >= 12 iff at least seven distinct columns reach that far.
-    ; Count each once, even with gaps or several stacked survivors.
+    ; Scan all native cells from the final green row through row 18.
+    ; A single survivor stops the entire wall, even below a gap.
     ld hl,($ed88)
     ld de,(StartDepth-1)*13
     add hl,de
-    ld de,13
-    ld b,13
-    ld c,7
-.column:
-    push hl
+    ld b,(18-StartDepth+1)*13
     xor a
-    dup LossStop-StartDepth-1
-        or (hl)
-        add hl,de
-    edup
+.limit:
     or (hl)
-    pop hl
-    jr z,.next
-    dec c
-    ret z
-.next:
+    ret nz
     inc hl
-    djnz .column
+    djnz .limit
     call March            ; normal phase, recoloring, scroll and sound
     ld a,12
     rst $18               ; yield while inputs, watchdog and audio run
     jr LossDepth
+; Short double ping with an octave overtone and a fading tail.
+; The native first slot handles mixer, timing, priority and cutoff.
+ClearVoice:
+    db $84,$41,1,1,$41    ; lower priority number wins over a wall drop ($70)
+    dw .ping
+.ping:
+    db 3,$40,$a0,$50,$50,$8e,$9a,$f7,$fc
+    db 4,$40,$70,$50,$38,$8f,$9c
+    db 5,$8c,$99
+    db 5,$89,$96
+    db 5,$85,$93
+    db 0
+    defs $2552-$,0        ; preserve the Speed Mode entry points
 ; Reuse the dormant flashing Start prompt strings and color cycle.
 ; Catch D before the native handler clears holds, shots and C659.
 CheckTriple:
@@ -3283,7 +3339,7 @@ RankResult:
 ; C4D5 is the stock HUD visibility request. Time spent in attract,
 ; name entry and the menu does not tick either player's race clock.
 DisplayHUD:
-    ld a,(ScoreBank)
+    call RecordKind
     cp 2
     jp nz,$259f
     ld a,($c4d5)
@@ -3709,8 +3765,12 @@ Packed11:
     assert $ == $3304
     db $23,$13,$10,$f6,$e1,$3e,$40,$cd,$50,$20,$0d,$20 ; 3304
     db $ea,$c9,$3a,$ff,$bf,$fe,$76,$28,$48,$fe,$92,$28,$24,$fe,$33,$28 ; 3310
-    db $0a,$3e,$ed,$ed,$47,$ed,$5e,$e7,$c3,$45,$23,$11,$2d,$34,$21,$f2 ; 3320
-    db $e6,$af,$cd,$f1,$21,$11,$d6,$33,$21,$76,$e6,$af,$cd,$f1,$21,$18 ; 3330
+    db $0a,$3e,$ed,$ed,$47,$ed,$5e,$e7,$c3,$45,$23
+    assert $ == $332b
+    call DrawVariety
+    ld hl,$e6b2           ; center 22 characters on the credit line
+    assert $ == $3331
+    db $af,$cd,$f1,$21,$11,$d6,$33,$21,$76,$e6,$af,$cd,$f1,$21,$18 ; 3330
     db $34,$11,$ea,$33,$21,$32,$e7,$af,$cd,$f1,$21,$11,$05,$34,$21,$b6 ; 3340
     db $e6,$af,$cd,$f1,$21,$11,$19,$34,$21,$ba,$e6,$af,$cd,$f1,$21,$18 ; 3350
     db $14,$11,$bd,$33,$21,$f2,$e6,$af,$cd,$f1,$21,$11,$d6,$33,$21,$76 ; 3360
@@ -3718,16 +3778,53 @@ Packed11:
     db $32,$f8,$c4,$3a,$f8,$c4,$3c,$32,$f8,$c4,$fe,$02,$c8,$e5,$21,$9f ; 3380
     db $33,$cb,$27,$cd,$56,$20,$e1,$3a,$f9,$c4,$cd,$2b,$22,$18,$e4,$6c ; 3390
     db $e5,$6e,$e5,$0c,$00,$01,$02,$03,$04,$05,$06,$07,$08,$09,$0a,$0b ; 33a0
-    db $0c,$0c,$0d,$0e,$0f,$10,$11,$12,$13,$14,$15,$16,$17,$18,$40,$20 ; 33b0
-    db $54,$41,$49,$54,$4f,$20,$43,$4f,$52,$50,$4f,$52,$41,$54,$49,$4f ; 33c0
-    db $4e,$20,$31,$39,$38,$36,$13,$41,$4c,$4c,$20,$52,$49,$47,$48,$54 ; 33d0
-    db $53,$20,$52,$45,$53,$45,$52,$56,$45,$44,$1a,$40,$20,$31,$39,$38 ; 33e0
-    db $36,$20,$54,$41,$49,$54,$4f,$20,$41,$4d,$45,$52,$49,$43,$41,$20 ; 33f0
-    db $43,$4f,$52,$50,$2e,$13,$4c,$49,$43,$45,$4e,$53,$45,$44,$20,$54 ; 3400
-    db $4f,$20,$52,$4f,$4d,$53,$54,$41,$52,$13,$20,$20,$20,$20,$20,$46 ; 3410
-    db $4f,$52,$20,$55,$2e,$53,$2e,$41,$20,$20,$20,$20,$20,$17,$40,$20 ; 3420
-    db $31,$39,$38,$36,$20,$54,$41,$49,$54,$4f,$20,$43,$4f,$52,$50,$20 ; 3430
-    db $4a,$41,$50,$41,$4e,$cb,$76,$28,$fc,$3a,$c7,$c4,$3c,$32,$c7,$c4 ; 3440
+    db $0c,$0c,$0d,$0e,$0f,$10,$11,$12,$13,$14,$15,$16,$17
+    assert $ == $33bd
+; This World parent always branches to 332B (BFFF=33). Its unused
+; regional strings leave two spans around the shared rights line.
+; The replacement art uses blank cells on logo rows 0, 1 and 5.
+; B counts the six rows backwards and DE walks tiles 070 through 105.
+MaskVariety:
+    ld a,b
+    sub 2
+    cp 3
+    jp c,MenuTile
+    push bc
+    push hl
+    ld hl,VarietyTop
+    ld bc,34             ; both 16s are outside the logo tile range
+    ld a,e
+    cpir
+    pop hl
+    pop bc
+    jp FinishMask
+    defs $33d6-$,0
+    db 19,"ALL RIGHTS RESERVED"
+    assert $ == $33ea
+DrawVariety:
+    ld hl,$e5da
+    ld de,VarietyTop
+    ld a,$16             ; same palette as the Arkanoid wordmark
+    call DrawText
+    ex de,hl             ; HL advanced to the second strip
+    ld hl,$e5dc
+    call DrawText
+    ld de,WorldCredit
+    ret
+FinishMask:
+    jp nz,MenuTile
+    ld (hl),$b0
+    ld a,32
+    ret
+    defs $340b-$,0
+VarietyTop:
+    db 16,$76,$7b,$81,$88,$8e,$94,$99,$9a,$9f,$a0,$a5,$a6,$ab,$ac,$b2,$b7
+    db 16,$b8,$bd,$c3,$c4,$ca,$cb,$d0,$d5,$d6,$dc,$e1,$e2,$ed,$f4,$fa,$fb
+    assert $ == $342d
+WorldCredit:
+    db 22,"@ 1986 TAITO COW JAPAN",0
+    assert $ == $3445
+    db $cb,$76,$28,$fc,$3a,$c7,$c4,$3c,$32,$c7,$c4 ; 3445
     db $e5,$21,$98,$7e,$cd,$50,$20,$7e,$e1,$32,$18,$d0 ; 3450
     assert $ == $345c
 ; Leave the enemy task and its delayed ROM check running. Deny spawn slots.
@@ -3756,7 +3853,7 @@ LowerBase:
     bit 1,a
     ld hl,$c710
     ret z
-    ld l,$6b
+    ld l,$77              ; P2 lower five rows follow TourRanks
     ret
 
 PaintRank:
@@ -4268,7 +4365,7 @@ UpperDigits:
     assert $ == $4224
 ; Draw native rank labels and initials with a wider time column.
 TableDispatch:
-    ld a,(ScoreBank)
+    call RecordKind
     cp 2
     jr z,.speed
     call RankHead
@@ -4294,7 +4391,7 @@ TableDispatch:
     call $a40d
     ld de,$e50a
 .caption:
-    ld hl,SpeedTitle
+    call TimeCaption
     ld c,16
     call $a40d
     ld hl,$e5e8
@@ -4538,7 +4635,9 @@ ContactSpeed:
     jp z,BrickAward
     ld e,7
     jp BrickAward
-    defs $4e30-$,$ff
+ClassicTitle:
+    db 8,"ARKANOID"
+    assert $ == $4e30
 
 ; The native erase pass cannot see a yellow neighbor below row 17.
 ShadowGuard:
@@ -4784,7 +4883,7 @@ FinishReturns:
     or a
     jr z,.done
     dec (hl)
-    call March
+    call SoloMarch
 .done:
     ld hl,LastScroll
     ret
@@ -4947,13 +5046,13 @@ ClearedCount:
     cp 2
     jr nz,.read
     call EarnLife
-    ld a,$10               ; one life, one sound, no flat score
     call $67ae
     call ClearOwner
     ld (hl),1
 .read:
     ld a,($ed83)
     ret
+    defs $54e0-$,0
 ; Per tile: first rank, maximum fill index, lit palette, graphic list.
 ; The same art is grey before the first rank and ice blue during F.
     assert $ == $54e0
@@ -5244,8 +5343,11 @@ DrawCell:
     db $3f,$58,$c3,$76,$57,$f1,$f1,$d9,$cd,$54,$58,$d9,$da,$3f,$58,$c3 ; 5800
     db $4c,$57,$f1,$f1,$7a,$d9,$a7,$cd,$54,$58,$d9,$da,$3f,$58,$dd,$7e ; 5810
     db $03,$2f,$e6,$10,$5f,$dd,$7e,$03,$e6,$0f,$b3,$dd,$77,$03,$dd,$7e ; 5820
-    db $09,$fd,$77,$00,$dd,$7e,$0a,$fd,$77,$01,$dd,$cb,$06,$be,$c9,$dd ; 5830
-    db $7e,$07,$dd,$77,$09,$dd,$7e,$08,$dd,$77,$0a,$c9,$0d,$ff,$f3,$ff ; 5840
+    db $09,$fd,$77,$00,$dd,$7e,$0a,$fd,$77,$01,$dd,$cb,$06,$be,$c9 ; 5830
+    assert $ == $583f
+    jp YellowFoot
+    assert $ == $5842
+    db $dd,$77,$09,$dd,$7e,$08,$dd,$77,$0a,$c9,$0d,$ff,$f3,$ff ; 5842
     db $f3,$01,$0d,$01 ; 5850
 
 ; MCU resolves the cell address. Empty cells return carry.
@@ -5725,7 +5827,12 @@ IsFloor:
     sub $86
     cp $3c
     ret
-    defs $5ca9-$,$ff
+ProgressSecondLine:
+    ld a,e                ; shift right three columns from the first line
+    add a,$44             ; C8 -> 0C or DC -> 20, including one blank row
+    ld e,a
+    jp $a40d
+    defs $5ca9-$,0
     assert $ == $5ca9
     db $17,$46,$52,$49,$2c,$20,$20
 
@@ -5736,7 +5843,7 @@ IsFloor:
 ; white sprite letters and menu borders. Select the original blank space at those positions
 ; without changing the title loop's DE counter. E=00/01 means 100/101.
 TitleTile:
-    jp MenuTile
+    jp MaskVariety
 ; Append the HUD to the native lives draw before the prompt and music.
 ReadyStats:
     call $2270
@@ -6132,7 +6239,7 @@ DrawScene:
     jp $5575
     assert $ <= $652d
     if $ < $652d
-        defs $652d-$,$ff
+        defs $652d-$,0
     endif
     assert $ == $652d
 ; Return PlayState's Z condition to RaceFrame even when the boss
@@ -6231,8 +6338,11 @@ FreshStart:
     assert $ == $65e2
     db $8b,$3a,$80,$e9,$47,$3a,$81,$e9,$b8,$c8,$3c,$e6,$0f,$32
 
-    db $81,$e9,$4f,$06,$00,$21,$82,$e9,$09,$7e,$fe,$e0,$30,$07,$fe,$1e ; 65f0
-    db $d0,$cd,$0c,$66,$c9,$fe,$f0,$d0,$cd,$8c,$66,$c9,$6f,$26,$00,$29 ; 6600
+    db $81,$e9,$4f,$06,$00,$21,$82,$e9,$09,$7e,$fe,$e0,$30,$07 ; 65f0
+    assert $ == $65fe
+    jp EffectGate
+    assert $ == $6601
+    db $cd,$0c,$66,$c9,$fe,$f0,$d0,$cd,$8c,$66,$c9,$6f,$26,$00,$29 ; 6600
     db $11,$23,$69,$19,$4e,$23,$46,$57,$0a,$a7,$c8,$fe,$08,$38,$04,$cd ; 6610
     db $38,$66,$c9,$5f,$60,$69,$23,$4e,$23,$46,$0a,$cb,$7f,$28,$05,$e5 ; 6620
     db $cd,$38,$66,$e1,$1d,$20,$ef,$c9,$6f,$3a,$95,$e9,$a7,$c0,$7d,$d5 ; 6630
@@ -6288,58 +6398,49 @@ SpareHundreds:
     endif
     dw SUM6
     assert $ == $66dc
-; A is zero for the selected panel. Carry the tile stream for the
-; next illustration in C. Frame columns occupy 02-10 in bank one.
+; Draw a two-column menu with a wide final row. Each panel
+; supplies its own height, illustration columns and label lines.
 Card:
     push af
-    push hl
-    push de
-    push bc
-    push hl
+    ld l,(ix+0)
+    ld h,(ix+1)
     ld d,$b8
     or a
     jr nz,.dim
     ld d,$c0
 .dim:
+    push hl
     ld e,2
     call Rim
-    ld b,20
+    ld b,(ix+2)
 .middle:
     ld e,7
     call Rim
     djnz .middle
     call Rim
     pop hl
-    pop bc
-    ld e,c
-    ld bc,-126
+    push hl
+    ld bc,-190
     add hl,bc
     ld a,d
-    or 7
+    or 6
     ld d,a
+    ld a,(ix+2)
+    push af
+    ld bc,4
+    add ix,bc
     ld b,6
-.preview:
-    ld c,3
-    call TileColumn
-    djnz .preview
-    ld bc,-126
-    add hl,bc
-    ld c,e
-    bit 6,d
-    ld a,23
-    jr z,.label
-    ld a,2
-.label:
-    pop de
-    call DrawText
+    call CardArt
+    pop af
     pop hl
-    ld de,12
-    add hl,de
+    call CardLabel
     pop af
     dec a
     ret
 Rim:
-    ld c,5
+    ld c,(ix+3)
+    jp TallColumn
+    defs $6728-$,0
 TileColumn:
     push hl
 .next:
@@ -6436,17 +6537,12 @@ NextScene:
     cp 3
     ret nc
     call LoadScene
-    ld a,58
+    ld a,29               ; one count per complete tile row
     ld (WipeLeft),a
     ret
-; Record bank IDs remain Classic 0, Breakanoid 1 and Speed 2.
-; Convert only here so the attract cycle and saved records stay intact.
+; The panel order is independent of the record bank order.
 PanelBank:
-    or a
-    jr z,.select
-    xor 3
-.select:
-    jp SelectBanks
+    jp PickPanel
     assert $ <= $686d
     if $ < $686d
         defs $686d-$,$ff
@@ -6455,7 +6551,7 @@ PanelBank:
 ; Only the title uses the originally empty character slots. Replace
 ; them with a blank space while streaming the native logo in every mode.
 MenuTile:
-    ; Only the GE and T sprite halves still overlap the original logo.
+    ; MaskVariety has already excluded the subtitle. Hide GE and T here.
     ld (hl),$b0
     ld a,e
     and $fa
@@ -6480,8 +6576,8 @@ RevealTip:
     dec a
     jp PutTip
     defs $6895-$,$ff
-TipTable:
-    dw ClassicTip,SpeedTip,ProgressTip
+; Space retained ahead of the timer entry.
+    defs 6,0
 ; Keep the timing latch armed at the limit. Losing a life does
 ; not reset a capped lap. Only RoundLife starts a new one.
 TickPair:
@@ -6768,7 +6864,7 @@ RankLetters:
 CycleRanks:
     ld a,(ScoreBank)
     inc a
-    cp 3
+    cp 5
     jr c,.next
     xor a
 .next:
@@ -6811,32 +6907,34 @@ Packed24:
     db $00
 
     assert $ == $74ee
-; In attract, substitute the full caption for the final stock line.
-; During name entry put the mode above the score and initials.
+; A is the record kind from TableDispatch. Preserve it across the
+; native heading draw. B is six on entry, otherwise the attract count.
 RankHead:
+    push af
     ld a,b
     cp 6
     jr z,.entry
-    ld a,(ScoreBank)
+    pop af
     or a
     jp z,$a41d
-    dec b
+    dec b                 ; replace only the last attract line
+    push af
     call $a41d
-    ld hl,ProgressCaption
+    pop af
+    dec a
+    ld hl,TourCaption
     ld de,$e698
-    jr .print
+    jp nz,RankPrint
+    ld hl,ProgressFighters
+    ld de,$e518
+    call RankPrint
+    ld de,$e5dc           ; rows 14 and 16, above the score columns
+    jp ProgressRank
 .entry:
     call $a41d
-    ld hl,ClassicTitle
-    ld de,$e4ca
-    ld a,(ScoreBank)
+    pop af
     or a
-    jr z,.print
-    ld hl,ProgressTitle
-    ld de,$e50a
-.print:
-    ld c,$10
-    jp $a40d
+    jp SelectTitle
     assert $ <= $7520
     if $ < $7520
         defs $7520-$,0
@@ -6848,7 +6946,7 @@ RankHead:
 ; Keep the cleanup at physical row 23. Higher rows survive a loss.
 ; The native board draw recounts survivors on the next turn.
 RallyDrain:
-    call DetectDrain
+    call SoloDrain
     ld a,(Mode)
     or a
     ret z
@@ -6967,11 +7065,12 @@ PillPool:
     ld a,(Returns)
     cp SupportMin
     jr nc,.roll
-    ld a,c
-    cp 3
-    ret nc                 ; three balls hold the earned drop
-    ld a,2                 ; D splits one or replaces the missing third
+    ; A live brick contact implies at least one ball and a nonzero
+    ; rally flag. Only one ball + normal rally (1) returns D (2).
+    ld a,(InRally)
+    add a,c                ; two balls or waiting for a drop yields >=3
     ret
+    defs $761e-$,0
 .roll:
     call RollType
     rrca
@@ -7232,7 +7331,7 @@ MenuInput:
     bit 7,c
     jr z,.left
     ld a,(hl)
-    cp 2
+    cp 4
     jr z,.remember
     inc (hl)
     jr Changed
@@ -7411,7 +7510,12 @@ PickupPolicy:
     call AddVolleys
     call RefreshAmmo
     jp $53e4
-    defs $7ff0-$,$ff
+ProgressRank:
+    ld hl,ProgressTitle
+    call RankPrint        ; HL now points to PROGRESSIVE, C keeps its color
+    ld d,$e5              ; center 11 letters at column 9
+    jp ProgressSecondLine
+    assert $ == $7ff0
 
 ; Held balls follow the dial from their own X, including after a
 ; slot move. The native launch offset is shared by all three balls.
@@ -7456,7 +7560,7 @@ Packed28:
     db $0c,$85,$1c,$83,$3d,$8a,$87,$1a,$15,$8c,$95,$00,$ac,$01,$7f
 ResetTip:
     push af
-    ld hl,TipTable
+    ld hl,Tips
     add a,a
     call $2056
     ld (TipPos),de
@@ -7572,20 +7676,16 @@ ResetTip:
     db $20,$20,$20,$08,$49,$4d,$4f,$54,$41,$52,$54,$59,$08,$48,$41,$52 ; 8700
     db $44,$20,$20,$20,$20,$08,$4b,$45,$59,$20,$20,$20,$20,$20 ; 8710
     assert $ == $871e
-; Paint one intact row every other free frame. The visible row starts
-; at screen Y = 24 + 8*row. Hold while the ball occupies that row or
-; any of its three neighbors on either side. No changes to motion.
+; Sweep two full rows per update behind the ball sprites, even when
+; a ball is trapped between bands. The bottom HUD row finishes alone.
 WipeStep:
+    call .row
+    ret z
+.row:
     ld hl,WipeLeft
-    ld a,58
+    ld a,29
     sub (hl)
-    srl a
-    jr c,.tick
     ld c,a
-    call NearBall
-    ret c
-.paint:
-    ld a,c
     add a,a
     add a,6
     ld l,a
@@ -7595,11 +7695,9 @@ WipeStep:
     ld c,a
     call PaintRow
     ld hl,WipeLeft
-.tick:
     dec (hl)
     ret
-
-
+    defs $8741-$,0
 RestoreStrip:
     ld a,(de)
     ld (hl),a
@@ -7936,35 +8034,34 @@ LowDispatch:
     or a
     jp z,$56c8
     ld a,(ix+7)
+    cp 216                  ; below even the previous corner cell
+    jp nc,$5842             ; A already holds Y, skip both lookups
+    ld a,e
+    cp 3
+    jp z,LowCorner
+    ld a,(ix+7)
     cp 168
     jp c,$56c8
-    cp 24+8*WallRows
-    jp nc,$583f
     dec e
     inc e
     jp z,$583f
-    sub 144
     ld l,a
     ld h,(ix+8)
-    call $46d7
-    jp c,$583f
     push de
-    call LowHit
+    call CheckFace
     pop de
     jp c,$583f
-    ld a,e
-    cp 3
-    jp z,$581e
     bit 0,e
     jp nz,$5776
     jp $574c
+    defs $90ce-$,0
 ; InitRanks leaves A at the space character $20. Packed BCD $00 $10
 ; $00 scores 10,000 in displayed points. Keep the factory initials blank.
 SeedBest:
     rrca
     ld (OtherRanks+1),a
     ld (OtherRanks+36),a
-    jp $9ec9
+    jp SeedTournament
     assert $ <= $90d8
     if $ < $90d8
         defs $90d8-$,0
@@ -8000,8 +8097,8 @@ SpeedTitle:
 EntryDispatch:
     cp 2
     jr z,.time
-    or a
-    jp EntryScore
+    jp ScoreFormat
+    nop
 .time:
     call ReadRecord
     xor a
@@ -8234,14 +8331,16 @@ CreditPrompt:
 ModeLabels:
     ld hl,$c47b
     set 5,(hl)
-    ld hl,$e68a
-    ld c,$ca
-    ld de,ClassicTitle
+    push ix
+    ld ix,Panels
+    ld b,5
+.each:
+    push bc
     call Card
-    ld de,SpeedTitle
-    call Card
-    ld de,ProgressTitle
-    jp Card
+    pop bc
+    djnz .each
+    pop ix
+    ret
     defs $9311-$,$ff
     ld h,$d0
     ld l,$0c
@@ -8731,7 +8830,7 @@ GridLoaded:
     db $03,$c6,$30,$12,$13,$13,$12,$c9,$05,$03,$06,$04 ; 9a20
     assert $ == $9a2c
 ProgressTip:
-    db "  BRICKS MARCH DOWN.",1,"CLEAR ALL FOR A LIFE.",0
+    db "  BRICKS MARCH DOWN.",1,"1UP ON FIRST 2 CLEARS",0
     defs $9a5c-$,$ff
     db $12,$50,$4c,$41 ; 9a5c
     db $59,$45,$52,$20,$31,$20,$47,$41,$4d,$45,$20,$4f,$56,$45,$52,$12 ; 9a60
@@ -8910,7 +9009,7 @@ RefillBalls:
     jp z,AddThird
     push af
     jp $0a19
-    defs $9d7b-$,$ff
+    defs $9d7b-$,0
 
 ShadowFree:
     ld a,($c463)
@@ -9072,9 +9171,9 @@ Packed33:
 ; zero on the interactive initials screen, which has a second heading.
 RankColumns:
     ld a,(ScoreBank)
-    or a
+    dec a
     ld hl,$a0c2
-    call nz,ProgressColumns
+    call z,ProgressColumns
     ld a,($ef66)
     or a
     jr nz,.rows
@@ -9086,13 +9185,13 @@ RankColumns:
     ld de,$e652
     call $a40d
     ld a,(ScoreBank)
-    or a
-    call z,ClassicFooter
+    dec a
+    call nz,ClassicFooter
 .rows:
     ld a,(ScoreBank)
-    or a
+    dec a
     ld hl,$e5e8
-    jr z,.scores
+    jr nz,.scores
     ld hl,$e528
 .scores:
     ld de,$ef79
@@ -9184,7 +9283,7 @@ RankRounds:
     db $9d,$a3,$3a,$6f,$ed,$11,$9c,$ef,$cb,$4f,$28,$03,$11,$a0,$ef ; a1d0
     assert $ == $a1df
     ld hl,$e69c
-    ld a,(ScoreBank)
+    call RecordKind
     or a
     call EntryDispatch
     jr nz,$a234
@@ -9433,8 +9532,11 @@ RankRounds:
     db $ef,$19,$23,$23,$dd,$7e,$01,$c6,$f0,$47,$dd,$7e,$02,$c6,$00,$4f ; b090
     db $dd,$5e,$03,$3e,$08,$cd,$b9,$bd,$16,$00,$dd,$5e,$00,$2a,$d0,$ef ; b0a0
     db $19,$23,$23,$23,$dd,$7e,$01,$c6,$f0,$47,$dd,$7e,$02,$c6,$08,$4f ; b0b0
-    db $dd,$5e,$03,$3e,$09,$cd,$b9,$bd,$dd,$23,$dd,$23,$dd,$23,$dd,$23 ; b0c0
-    db $dd,$23,$dd,$22,$d2,$ef,$c9,$00,$80,$ac,$0c,$01,$00,$7f,$ab,$0c ; b0d0
+    db $dd,$5e,$03,$3e,$09,$cd,$b9,$bd
+    assert $ == $b0c8
+    jp AdvanceArt
+    defs $b0d2-$,0
+    db $dd,$22,$d2,$ef,$c9,$00,$80,$ac,$0c,$01,$00,$7f,$ab,$0c ; b0d2
     db $01,$00,$7f,$ab,$0c,$01,$00,$7e,$aa,$0c,$01,$00,$7e,$a9,$0c,$01 ; b0e0
     db $04,$7d,$a8,$0c,$02,$04,$7c,$a7,$0c,$01,$04,$7b,$a6,$0c,$01,$04 ; b0f0
     db $7b,$a5,$0c,$01,$08,$7a,$a4,$0c,$01,$08,$7a,$a4,$0c,$01,$08,$7a ; b100
@@ -9457,31 +9559,158 @@ RankRounds:
     db $58,$0c,$03,$3c,$80,$58,$0c,$03,$00,$00,$00,$0c,$1e,$50,$80,$58 ; b210
     db $0c,$05,$54,$80,$58,$0c,$05,$58,$80,$58,$0c,$05,$5c,$80,$58,$0c ; b220
     db $05,$60,$80,$58,$0c,$05,$64,$80,$58,$0c,$28,$64,$80,$59,$0c,$01 ; b230
-    db $64,$80,$5a,$0c,$01,$64,$80,$5b,$0c,$01,$64,$80,$5c,$0c,$01,$64 ; b240
-    db $80,$5d,$0c,$01,$64,$80,$5e,$0c,$01,$64,$80,$5f,$0c,$01,$64,$80 ; b250
-    db $60,$0c,$01,$64,$80,$61,$0c,$01,$64,$80,$62,$0c,$01,$64,$80,$63 ; b260
-    db $0c,$01,$64,$80,$64,$0c,$01,$64,$80,$65,$0c,$01,$64,$80,$66,$0c ; b270
-    db $01,$64,$80,$67,$0c,$01,$64,$80,$68,$0c,$01,$64,$80,$69,$0c,$01 ; b280
-    db $64,$80,$6a,$0c,$01,$64,$80,$6b,$0c,$01,$64,$80,$6c,$0c,$01,$64 ; b290
-    db $80,$6d,$0c,$01,$64,$80,$6e,$0c,$01,$64,$80,$6f,$0c,$01,$64,$80 ; b2a0
-    db $70,$0c,$01,$64,$80,$71,$0c,$01,$64,$80,$72,$0c,$01,$64,$80,$73 ; b2b0
-    db $0c,$01,$64,$80,$74,$0c,$01,$64,$80,$75,$0c,$01,$64,$80,$76,$0c ; b2c0
-    db $01,$64,$80,$77,$0c,$01,$64,$80,$78,$0c,$01,$64,$80,$79,$0c,$01 ; b2d0
-    db $64,$80,$7a,$0c,$01,$64,$80,$7b,$0c,$01,$64,$80,$7c,$0c,$01,$64 ; b2e0
-    db $80,$7d,$0c,$01,$64,$80,$7e,$0c,$01,$64,$80,$7f,$0c,$01,$64,$80 ; b2f0
-    db $80,$0c,$01,$64,$80,$81,$0c,$01,$64,$80,$82,$0c,$01,$64,$80,$83 ; b300
-    db $0c,$01,$64,$80,$84,$0c,$01,$64,$80,$85,$0c,$01,$64,$80,$86,$0c ; b310
-    db $01,$64,$80,$87,$0c,$01,$64,$80,$88,$0c,$01,$64,$80,$89,$0c,$01 ; b320
-    db $64,$80,$8a,$0c,$01,$64,$80,$8b,$0c,$01,$64,$80,$8c,$0c,$01,$64 ; b330
-    db $80,$8d,$0c,$01,$64,$80,$8e,$0c,$01,$64,$80,$8f,$0c,$01,$64,$80 ; b340
-    db $90,$0c,$01,$64,$80,$91,$0c,$01,$64,$80,$92,$0c,$01,$64,$80,$93 ; b350
-    db $0c,$01,$64,$80,$94,$0c,$01,$64,$80,$95,$0c,$01,$64,$80,$96,$0c ; b360
-    db $01,$64,$80,$97,$0c,$01,$64,$80,$98,$0c,$01,$64,$80,$99,$0c,$01 ; b370
-    db $64,$80,$9a,$0c,$01,$64,$80,$9b,$0c,$01,$64,$80,$9c,$0c,$01,$64 ; b380
-    db $80,$9d,$0c,$01,$64,$80,$9e,$0c,$01,$64,$80,$9f,$0c,$01,$64,$80 ; b390
-    db $a0,$0c,$01,$64,$80,$a1,$0c,$01,$64,$80,$a2,$0c,$01,$64,$80,$a3 ; b3a0
-    db $0c,$01,$64,$80,$a4,$0c,$01,$64,$80,$a5,$0c,$01,$64,$80,$a6,$0c ; b3b0
-    db $01,$64,$80,$a7,$0c,$01,$64,$80,$a8,$0c,$01,$00,$00,$00,$00,$03 ; b3c0
+    assert $ == $b240
+; The original 80 records differ only in byte 2, from 59 to A8.
+; Keep the first record in ROM. In the DOH ending the progressive
+; row workspace C70A..C70E is idle. Play the same frames and delays.
+AdvanceArt:
+    push ix
+    pop hl
+    ld de,NewRow
+    or a
+    sbc hl,de
+    jr z,.move
+    ld de,$b23b-NewRow
+    or a
+    sbc hl,de
+    jr nz,.ordinary
+    ld hl,$b23b
+    ld de,NewRow
+    ld bc,5
+    ldir
+    ld ix,NewRow
+.move:
+    ld a,(ix+2)
+    cp $a8
+    jr z,.last
+    inc (ix+2)
+    jp $b0d2
+.last:
+    ld ix,$b3cb
+    jp $b0d2
+.ordinary:
+    ld de,5
+    add ix,de
+    jp $b0d2
+RecordKind:
+    ld a,(ScoreBank)
+    cp 4
+    ret nz
+    ld a,2
+    ret
+TimeCaption:
+    ld hl,SpeedTitle
+    ld a,(ScoreBank)
+    cp 4
+    ret nz
+    ld hl,TimedTitle
+    ld de,$e5ca
+    ret
+TimedTitle:
+    db 16,"SPEED TOURNAMENT"
+TourRaceTip:
+    db " RACE THE TOURNAMENT.",1,"    +10S PER MISS.",0
+; Origin, inside width, frame height, six icon strips and ten
+; centered name strips. Offsets refer to the upper graphics bank.
+Panels:
+    dw $e70a
+    db 10,6
+    db $08,$0a,$10,$12,$38,$3a,$10,$12,$18,$1a,$20,$22,$28,$2a,$48,$4a
+    dw $e38a
+    db 10,6
+    db $40,$42,$48,$4a,$68,$6a,$50,$52,$58,$5a,$5c,$60,$62,$80,$82,$88
+    dw $e718
+    db 10,6
+    db $70,$72,$78,$7a,$7c,$7e,$8a,$8c,$8e,$90,$98,$c0,$c2,$c4,$c8,$ca
+    dw $e398
+    db 10,6
+    db $98,$a0,$a2,$a8,$aa,$ac,$cc,$ce,$d0,$d2,$d4,$d6,$d8,$da,$dc,$de
+    dw $e6a6
+    db 20,4
+    db $ae,$b0,$b2,$b8,$ba,$d8,$e0,$e2,$e4,$e6,$e8,$ea,$ec,$ee,$f0,$f2
+; The extension cannot use the stock 234-cell corner scan. Sample
+; both incident faces before the diagonal, including the native seam.
+; IX+9 and IX+10 still contain the edge detector's safe-side coordinates.
+LowCorner:
+    ld a,(ix+7)
+    cp 160
+    jp c,$56c8
+    ld l,a
+    ld h,(ix+10)
+    call CheckFace
+    push af
+    ld l,(ix+9)
+    ld h,(ix+8)
+    call CheckFace
+    jr c,.noSide
+    pop af
+    jp c,$574c
+    jp $581e
+.noSide:
+    pop af
+    jp nc,$5776
+    ld l,(ix+7)
+    ld h,(ix+8)
+    call CheckFace
+    jp c,$583f
+    jp $581e
+CheckFace:
+    ld a,l
+    cp 168
+    jr nc,.low
+    call $46d7
+    jp BrickContact
+.low:
+    cp 24+8*WallRows
+    jr nc,.outside
+    sub 144
+    ld l,a
+    call $46d7
+    ret c
+    jp LowHit
+.outside:
+    scf
+    ret
+; If early multiball ends, keep the pill credit but hold D until a
+; live wall step. Detect the drain once, including two simultaneous
+; losses. At rank 26 ordinary selection takes over immediately.
+SoloDrain:
+    ld a,(Mode)
+    or a
+    jp z,DetectDrain
+    ld a,(Returns)
+    cp SupportMin
+    jr c,.early
+    ld a,1                 ; retire any hold before a later R pickup
+    ld (InRally),a
+    jp DetectDrain
+.early:
+    call BallCount
+    cp 2
+    jp c,DetectDrain
+    call DetectDrain
+    call BallCount
+    dec a
+    ret nz
+    ld a,2
+    ld (InRally),a
+    ret
+; Rebounds while frozen and all-clear refills leave a wait intact.
+StartRally:
+    ld a,(InRally)
+    or a
+    ret nz
+    inc a
+    ld (InRally),a
+    ret
+SoloMarch:
+    ld a,1
+    ld (InRally),a
+    jp March
+NewEnd:
+    defs $b3cb-$,0
+    db 0,0,0,0,3
+    assert $ == $b3d0
     db $ff,$3a,$e4,$ef,$fe,$06,$20,$0a,$3a,$b0,$ef,$cb,$c7,$cb,$cf,$32 ; b3d0
     db $b0,$ef,$3a,$e4,$ef,$fe,$00,$20,$0e,$3e,$01,$32,$ba,$ef,$21,$40 ; b3e0
     db $55,$cd,$d1,$20,$22,$c8,$ef,$21,$ba,$ef,$35,$c0,$36,$01,$3a,$ee ; b3f0
@@ -9490,87 +9719,312 @@ RankRounds:
     db $b0,$ef,$cb,$9f,$cb,$ef,$32,$b0,$ef,$af,$32,$e8,$ef,$c9,$3a,$e4 ; b420
     db $ef,$fe,$00,$cc,$66,$b9,$3a,$e4,$ef,$fe,$07,$cc,$60,$b9,$3a,$e4 ; b430
     db $ef,$fe,$08,$cc,$6c,$b9,$3a,$e4,$ef,$fe,$0f,$20,$09,$3a,$b1,$ef ; b440
-    db $cb,$9f,$32,$b1,$ef,$c9,$3a,$e4,$ef,$87,$21,$a8,$b4,$5f,$16,$00 ; b450
-    db $3a,$ee,$ef,$fe,$01,$20,$08,$21,$c2,$b4,$b7,$ed,$52,$18,$01,$19 ; b460
-    db $5e,$23,$56,$d5,$dd,$e1,$21,$e4,$ef,$34,$dd,$7e,$00,$fe,$ff,$c8 ; b470
-    db $2a,$c8,$ef,$dd,$56,$00,$dd,$5e,$01,$19,$dd,$46,$02,$dd,$4e,$03 ; b480
-    db $dd,$5e,$04,$dd,$e5,$cd,$d3,$bd,$dd,$e1,$dd,$23,$dd,$23,$dd,$23 ; b490
-    db $dd,$23,$dd,$23,$18,$d4,$c4,$b4,$d4,$b4,$f3,$b4,$1c,$b5,$59,$b5 ; b4a0
-    db $a5,$b5,$19,$b6,$92,$b6,$0b,$b7,$84,$b7,$fd,$b7,$67,$b8,$c2,$b8 ; b4b0
-    db $0e,$b9,$4b,$b9,$00,$28,$01,$98,$1c,$00,$29,$01,$58,$1c,$00,$2a ; b4c0
-    db $01,$18,$1c,$ff,$00,$00,$01,$98,$0e,$00,$01,$01,$58,$0e,$00,$02 ; b4d0
-    db $01,$18,$0e,$00,$2b,$01,$da,$1c,$00,$41,$01,$9a,$1c,$00,$42,$01 ; b4e0
-    db $5a,$1c,$ff,$00,$03,$01,$98,$0e,$00,$04,$01,$58,$0e,$00,$05,$01 ; b4f0
-    db $18,$0e,$00,$06,$01,$9a,$0e,$00,$07,$01,$5a,$0e,$00,$2b,$01,$da ; b500
-    db $1c,$00,$44,$01,$dc,$1c,$00,$45,$01,$9c,$1c,$ff,$00,$03,$01,$98 ; b510
-    db $0e,$00,$04,$01,$58,$0e,$00,$05,$01,$18,$0e,$00,$08,$01,$da,$0e ; b520
-    db $00,$09,$01,$9a,$0e,$00,$0a,$01,$5a,$0e,$00,$0b,$01,$dc,$0e,$00 ; b530
-    db $0c,$01,$9c,$0e,$00,$43,$02,$1c,$1c,$00,$46,$02,$5e,$1c,$00,$47 ; b540
-    db $02,$1e,$1c,$00,$48,$01,$de,$1c,$ff,$00,$03,$01,$98,$0e,$00,$04 ; b550
-    db $01,$58,$0e,$00,$05,$01,$18,$0e,$00,$08,$01,$da,$0e,$00,$09,$01 ; b560
-    db $9a,$0e,$00,$0a,$01,$5a,$0e,$00,$0d,$02,$1c,$0e,$00,$0e,$01,$dc ; b570
-    db $0e,$00,$0f,$01,$9c,$0e,$00,$10,$02,$5e,$0e,$00,$11,$02,$1e,$0e ; b580
-    db $00,$12,$01,$de,$0e,$00,$4a,$02,$a0,$1c,$00,$4b,$02,$60,$1c,$00 ; b590
-    db $4c,$02,$20,$1c,$ff,$00,$03,$01,$98,$0e,$00,$04,$01,$58,$0e,$00 ; b5a0
-    db $05,$01,$18,$0e,$00,$08,$01,$da,$0e,$00,$09,$01,$9a,$0e,$00,$0a ; b5b0
-    db $01,$5a,$0e,$00,$0d,$02,$1c,$0e,$00,$0e,$01,$dc,$0e,$00,$0f,$01 ; b5c0
-    db $9c,$0e,$00,$13,$02,$5e,$0e,$00,$14,$02,$1e,$0e,$00,$15,$01,$de ; b5d0
-    db $0e,$00,$16,$02,$a0,$0e,$00,$17,$02,$60,$0e,$00,$18,$02,$20,$0e ; b5e0
-    db $00,$49,$02,$e0,$1c,$00,$4d,$03,$22,$1c,$00,$4e,$02,$e2,$1c,$00 ; b5f0
-    db $4f,$02,$a2,$1c,$00,$50,$02,$62,$1c,$00,$52,$03,$24,$1c,$00,$53 ; b600
-    db $02,$e4,$1c,$00,$53,$02,$a4,$1c,$ff,$00,$03,$01,$98,$0e,$00,$04 ; b610
-    db $01,$58,$0e,$00,$05,$01,$18,$0e,$00,$08,$01,$da,$0e,$00,$09,$01 ; b620
-    db $9a,$0e,$00,$0a,$01,$5a,$0e,$00,$0d,$02,$1c,$0e,$00,$0e,$01,$dc ; b630
-    db $0e,$00,$0f,$01,$9c,$0e,$00,$13,$02,$5e,$0e,$00,$14,$02,$1e,$0e ; b640
-    db $00,$15,$01,$de,$0e,$00,$19,$02,$e0,$0e,$00,$1a,$02,$a0,$0e,$00 ; b650
-    db $1b,$02,$60,$0e,$00,$1c,$02,$20,$0e,$00,$1d,$03,$22,$0e,$00,$1e ; b660
-    db $02,$e2,$0e,$00,$1f,$02,$a2,$0e,$00,$20,$02,$62,$0e,$00,$21,$03 ; b670
-    db $24,$0e,$00,$22,$02,$e4,$0e,$00,$23,$02,$a4,$0e,$00,$51,$03,$64 ; b680
-    db $1c,$ff,$00,$03,$01,$98,$0e,$00,$04,$01,$58,$0e,$00,$05,$01,$18 ; b690
-    db $0e,$00,$08,$01,$da,$0e,$00,$09,$01,$9a,$0e,$00,$0a,$01,$5a,$0e ; b6a0
-    db $00,$0d,$02,$1c,$0e,$00,$0e,$01,$dc,$0e,$00,$0f,$01,$9c,$0e,$00 ; b6b0
-    db $13,$02,$5e,$0e,$00,$14,$02,$1e,$0e,$00,$15,$01,$de,$0e,$00,$19 ; b6c0
-    db $02,$e0,$0e,$00,$1a,$02,$a0,$0e,$00,$1b,$02,$60,$0e,$00,$1c,$02 ; b6d0
-    db $20,$0e,$00,$1d,$03,$22,$0e,$00,$1e,$02,$e2,$0e,$00,$1f,$02,$a2 ; b6e0
-    db $0e,$00,$20,$02,$62,$0e,$00,$24,$03,$64,$0e,$00,$25,$03,$24,$0e ; b6f0
-    db $00,$26,$02,$e4,$0e,$00,$27,$02,$a4,$0e,$ff,$00,$08,$01,$da,$0e ; b700
-    db $00,$09,$01,$9a,$0e,$00,$0a,$01,$5a,$0e,$00,$0d,$02,$1c,$0e,$00 ; b710
-    db $0e,$01,$dc,$0e,$00,$0f,$01,$9c,$0e,$00,$13,$02,$5e,$0e,$00,$14 ; b720
-    db $02,$1e,$0e,$00,$15,$01,$de,$0e,$00,$19,$02,$e0,$0e,$00,$1a,$02 ; b730
-    db $a0,$0e,$00,$1b,$02,$60,$0e,$00,$1c,$02,$20,$0e,$00,$1d,$03,$22 ; b740
-    db $0e,$00,$1e,$02,$e2,$0e,$00,$1f,$02,$a2,$0e,$00,$20,$02,$62,$0e ; b750
-    db $00,$24,$03,$64,$0e,$00,$25,$03,$24,$0e,$00,$26,$02,$e4,$0e,$00 ; b760
-    db $27,$02,$a4,$0e,$00,$2d,$01,$98,$0e,$00,$2e,$01,$58,$0e,$00,$2f ; b770
-    db $01,$18,$0e,$ff,$00,$28,$01,$98,$1c,$00,$29,$01,$58,$1c,$00,$2a ; b780
-    db $01,$18,$1c,$00,$0d,$02,$1c,$0e,$00,$0e,$01,$dc,$0e,$00,$0f,$01 ; b790
-    db $9c,$0e,$00,$13,$02,$5e,$0e,$00,$14,$02,$1e,$0e,$00,$15,$01,$de ; b7a0
-    db $0e,$00,$19,$02,$e0,$0e,$00,$1a,$02,$a0,$0e,$00,$1b,$02,$60,$0e ; b7b0
-    db $00,$1c,$02,$20,$0e,$00,$1d,$03,$22,$0e,$00,$1e,$02,$e2,$0e,$00 ; b7c0
-    db $1f,$02,$a2,$0e,$00,$20,$02,$62,$0e,$00,$24,$03,$64,$0e,$00,$25 ; b7d0
-    db $03,$24,$0e,$00,$26,$02,$e4,$0e,$00,$27,$02,$a4,$0e,$00,$30,$01 ; b7e0
-    db $da,$0e,$00,$31,$01,$9a,$0e,$00,$32,$01,$5a,$0e,$ff,$00,$2b,$01 ; b7f0
-    db $da,$1c,$00,$41,$01,$9a,$1c,$00,$42,$01,$5a,$1c,$00,$33,$02,$1c ; b800
-    db $0e,$00,$34,$01,$dc,$0e,$00,$35,$01,$9c,$0e,$00,$13,$02,$5e,$0e ; b810
-    db $00,$14,$02,$1e,$0e,$00,$15,$01,$de,$0e,$00,$19,$02,$e0,$0e,$00 ; b820
-    db $1a,$02,$a0,$0e,$00,$1b,$02,$60,$0e,$00,$1c,$02,$20,$0e,$00,$1d ; b830
-    db $03,$22,$0e,$00,$1e,$02,$e2,$0e,$00,$1f,$02,$a2,$0e,$00,$20,$02 ; b840
-    db $62,$0e,$00,$24,$03,$64,$0e,$00,$25,$03,$24,$0e,$00,$26,$02,$e4 ; b850
-    db $0e,$00,$27,$02,$a4,$0e,$ff,$00,$43,$02,$1c,$1c,$00,$44,$01,$dc ; b860
-    db $1c,$00,$45,$01,$9c,$1c,$00,$36,$02,$5e,$0e,$00,$37,$02,$1e,$0e ; b870
-    db $00,$38,$01,$de,$0e,$00,$19,$02,$e0,$0e,$00,$1a,$02,$a0,$0e,$00 ; b880
-    db $1b,$02,$60,$0e,$00,$1c,$02,$20,$0e,$00,$1d,$03,$22,$0e,$00,$1e ; b890
-    db $02,$e2,$0e,$00,$1f,$02,$a2,$0e,$00,$20,$02,$62,$0e,$00,$24,$03 ; b8a0
-    db $64,$0e,$00,$25,$03,$24,$0e,$00,$26,$02,$e4,$0e,$00,$27,$02,$a4 ; b8b0
-    db $0e,$ff,$00,$46,$02,$5e,$1c,$00,$47,$02,$1e,$1c,$00,$48,$01,$de ; b8c0
-    db $1c,$00,$39,$02,$e0,$0e,$00,$3a,$02,$a0,$0e,$00,$3b,$02,$60,$0e ; b8d0
-    db $00,$3c,$02,$20,$0e,$00,$1d,$03,$22,$0e,$00,$1e,$02,$e2,$0e,$00 ; b8e0
-    db $1f,$02,$a2,$0e,$00,$20,$02,$62,$0e,$00,$24,$03,$64,$0e,$00,$25 ; b8f0
-    db $03,$24,$0e,$00,$26,$02,$e4,$0e,$00,$27,$02,$a4,$0e,$ff,$00,$49 ; b900
-    db $02,$e0,$1c,$00,$4a,$02,$a0,$1c,$00,$4b,$02,$60,$1c,$00,$4c,$02 ; b910
-    db $20,$1c,$00,$4d,$03,$22,$1c,$00,$4e,$02,$e2,$1c,$00,$4f,$02,$a2 ; b920
-    db $1c,$00,$50,$02,$62,$1c,$00,$3d,$03,$64,$0e,$00,$3e,$03,$24,$0e ; b930
-    db $00,$3f,$02,$e4,$0e,$00,$40,$02,$a4,$0e,$ff,$00,$51,$03,$64,$1c ; b940
-    db $00,$52,$03,$24,$1c,$00,$53,$02,$e4,$1c,$00,$53,$02,$a4,$1c,$ff ; b950
+    db $cb,$9f,$32,$b1,$ef,$c9,$3a,$e4,$ef,$87,$21
+    dw ArtFrames+2
+    db $5f,$16,$00,$3a,$ee,$ef,$fe,$01,$20,$08,$21
+    dw ArtFrames+28
+    db $b7,$ed,$52,$18,$01,$19,$5e,$23,$56,$d5,$dd,$e1,$21,$e4,$ef,$34
+    assert $ == $b47a
+; Preserve the ending's 15 lists and all 233 tile writes. Each byte
+; indexes the source offset and its destination. Offset 53 hex has
+; two destinations, so the second one borrows unused index 2C.
+ArtNext:
+    ld a,(ix+0)
+    cp $ff
+    ret z
+    ld e,a
+    ld d,0
+    ld hl,ArtPositions
+    add hl,de
+    add hl,de
+    ld c,(hl)
+    inc hl
+    ld b,(hl)
+    cp $2c
+    jr nz,.source
+    ld e,$53
+.source:
+    ld hl,($efc8)
+    add hl,de
+    ld e,14
+    bit 7,b
+    jr z,.draw
+    res 7,b
+    sla e
+.draw:
+    push ix
+    call $bdd3
+    pop ix
+    inc ix
+    jr ArtNext
+ArtFrames:
+    dw Art00,Art01,Art02,Art03,Art04,Art05,Art06,Art07,Art08,Art09,Art10,Art11,Art12,Art13,Art14
+Art00:
+    db $28,$29,$2a,$ff
+Art01:
+    db $00,$01,$02,$2b,$41,$42,$ff
+Art02:
+    db $03,$04,$05,$06,$07,$2b,$44,$45,$ff
+Art03:
+    db $03,$04,$05,$08,$09,$0a,$0b,$0c,$43,$46,$47,$48,$ff
+Art04:
+    db $03,$04,$05,$08,$09,$0a,$0d,$0e,$0f,$10,$11,$12,$4a,$4b,$4c,$ff
+Art05:
+    db $03,$04,$05,$08,$09,$0a,$0d,$0e,$0f,$13,$14,$15,$16,$17,$18,$49
+    db $4d,$4e,$4f,$50,$52,$53,$2c,$ff
+Art06:
+    db $03,$04,$05,$08,$09,$0a,$0d,$0e,$0f,$13,$14,$15,$19,$1a,$1b,$1c
+    db $1d,$1e,$1f,$20,$21,$22,$23,$51,$ff
+Art07:
+    db $03,$04,$05,$08,$09,$0a,$0d,$0e,$0f,$13,$14,$15,$19,$1a,$1b,$1c
+    db $1d,$1e,$1f,$20,$24,$25,$26,$27,$ff
+Art08:
+    db $08,$09,$0a,$0d,$0e,$0f,$13,$14,$15,$19,$1a,$1b,$1c,$1d,$1e,$1f
+    db $20,$24,$25,$26,$27,$2d,$2e,$2f,$ff
+Art09:
+    db $28,$29,$2a,$0d,$0e,$0f,$13,$14,$15,$19,$1a,$1b,$1c,$1d,$1e,$1f
+    db $20,$24,$25,$26,$27,$30,$31,$32,$ff
+Art10:
+    db $2b,$41,$42,$33,$34,$35,$13,$14,$15,$19,$1a,$1b,$1c,$1d,$1e,$1f
+    db $20,$24,$25,$26,$27,$ff
+Art11:
+    db $43,$44,$45,$36,$37,$38,$19,$1a,$1b,$1c,$1d,$1e,$1f,$20,$24,$25
+    db $26,$27,$ff
+Art12:
+    db $46,$47,$48,$39,$3a,$3b,$3c,$1d,$1e,$1f,$20,$24,$25,$26,$27,$ff
+Art13:
+    db $49,$4a,$4b,$4c,$4d,$4e,$4f,$50,$3d,$3e,$3f,$40,$ff
+Art14:
+    db $51,$52,$53,$2c,$ff
+ArtPositions:
+    db $98,$01,$58,$01,$18,$01,$98,$01,$58,$01,$18,$01,$9a,$01,$5a,$01
+    db $da,$01,$9a,$01,$5a,$01,$dc,$01,$9c,$01,$1c,$02,$dc,$01,$9c,$01
+    db $5e,$02,$1e,$02,$de,$01,$5e,$02,$1e,$02,$de,$01,$a0,$02,$60,$02
+    db $20,$02,$e0,$02,$a0,$02,$60,$02,$20,$02,$22,$03,$e2,$02,$a2,$02
+    db $62,$02,$24,$03,$e4,$02,$a4,$02,$64,$03,$24,$03,$e4,$02,$a4,$02
+    db $98,$81,$58,$81,$18,$81,$da,$81,$a4,$82,$98,$01,$58,$01,$18,$01
+    db $da,$01,$9a,$01,$5a,$01,$1c,$02,$dc,$01,$9c,$01,$5e,$02,$1e,$02
+    db $de,$01,$e0,$02,$a0,$02,$60,$02,$20,$02,$64,$03,$24,$03,$e4,$02
+    db $a4,$02,$9a,$81,$5a,$81,$1c,$82,$dc,$81,$9c,$81,$5e,$82,$1e,$82
+    db $de,$81,$e0,$82,$a0,$82,$60,$82,$20,$82,$22,$83,$e2,$82,$a2,$82
+    db $62,$82,$64,$83,$24,$83,$e4,$82
+Tour26:
+    db $00,$b3,$01,$02,$05,$0a,$0e,$12,$15,$1a,$1e,$84,$08,$11,$1d,$01
+    db $05,$09,$0d,$11,$15,$19,$85,$08,$9a,$4e,$ff,$84,$01,$03,$00,$03
+    db $ff,$85,$09,$84,$76,$83,$0d,$84,$7d,$90,$0d,$02,$06,$84,$1a,$83
+    db $07,$84,$1a,$0a,$0e,$84,$27,$84,$07,$9b,$34,$86,$53,$87,$5a,$9a
+    db $d0,$7f
+Tour27:
+    db $00,$b3,$01,$ff,$92,$01,$1e,$8c,$14,$1d,$90,$1a,$fe,$1a,$03,$86
+    db $b0,$7f
+Tour28:
+    db $00,$b4,$01,$03,$8a,$01,$83,$0d,$89,$43,$95,$0d,$01,$8b,$1a,$0a
+    db $06,$02,$89,$27,$12,$0e,$83,$0e,$87,$34,$1a,$16,$12,$0e,$09,$06
+    db $01,$86,$41,$ff,$85,$0e,$ff,$86,$4e,$85,$0e,$ff,$86,$5b,$85,$0e
+    db $ff,$86,$09,$03,$85,$0e,$87,$08,$03,$84,$1c,$85,$21,$03,$87,$2a
+    db $86,$24,$8e,$a9,$7f
+Tour29:
+    db $00,$b3,$01,$ff,$ff,$87,$04,$86,$01,$02,$83,$11,$12,$87,$0d,$83
+    db $1b,$1e,$83,$1f,$0e,$85,$1b,$8f,$28,$06,$83,$39,$15,$8a,$28,$1a
+    db $83,$47,$0a,$94,$28,$09,$83,$61,$19,$8a,$50,$16,$83,$6f,$06,$94
+    db $50,$0e,$83,$89,$1e,$8a,$78,$12,$83,$97,$02,$8d,$78,$8e,$85,$7f
+Tour30:
+    db $00,$b3,$01,$03,$8c,$01,$00,$16,$00,$11,$00,$0d,$00,$09,$00,$05
+    db $00,$02,$83,$1b,$8b,$02,$0a,$00,$0e,$00,$12,$83,$1f,$1a,$00,$1e
+    db $00,$02,$03,$8d,$1b,$19,$00,$15,$88,$36,$8e,$4e,$05,$83,$36,$0d
+    db $83,$36,$15,$83,$36,$1d,$8d,$34,$83,$45,$1a,$83,$6c,$12,$83,$55
+    db $0a,$8e,$68,$02,$83,$7b,$09,$83,$6c,$11,$84,$36,$8d,$9c,$8d,$dd
+    db $7f
+Tour31:
+    db $00,$b3,$01,$ff,$da,$01,$8e,$8f,$05,$00,$0a,$00,$0e,$00,$11,$00
+    db $16,$00,$1a,$00,$00,$03,$8a,$02,$a7,$0d,$84,$41,$09,$00,$0d,$83
+    db $41,$15,$00,$19,$00,$7f
+Tour32:
+    db $00,$b4,$01,$ff,$0e,$ff,$0d,$84,$02,$83,$08,$83,$0d,$89,$01,$83
+    db $0d,$11,$83,$02,$12,$85,$06,$11,$83,$27,$8a,$02,$8f,$0d,$19,$00
+    db $1a,$88,$04,$9c,$27,$1e,$00,$1d,$86,$04,$83,$0a,$8c,$4c,$00,$8a
+    db $57,$8a,$0d,$00,$89,$0d,$8b,$a9,$8b,$df,$7f
+
+; A transition involving Tournament goes through the Classic bank.
+; No frame yield between table and HUD swaps.
+SelectBanks:
+    ld hl,ScoreBank
+    cp (hl)
+    ret z
+    push af
+    ld a,(hl)
+    cp 4
+    jr nz,.score
+    xor a
+    call SwapRace
+    jr .enter
+.score:
+    cp 3
+    jr nz,.enter
+    xor a
+    call SwapTour
+.enter:
+    pop af
+    cp 3
+    jp c,StandardBanks
+    push af
+    xor a
+    call StandardBanks
+    pop af
+    cp 4
+    jr nz,SwapTour
+SwapRace:
+    ld (ScoreBank),a
+    ld de,TourTimes
+    ld hl,$ef79
+    ld b,35
+    call SelectScores.swap
+    jp CleanHUD
+SwapTour:
+    ld (ScoreBank),a
+    ld de,TourRanks
+    jp SelectScores.exchange
+SeedTournament:
+    call $9ec9
+    ld hl,$ef79
+    ld de,TourRanks
+    ld bc,35
+    ldir
+    ld hl,$9ed5
+    ld c,3
+    ldir
+    ret
+PickPanel:
+    ld hl,PanelIds
+    call $2050
+    ld a,(hl)
+    jp SelectBanks
+SelectTitle:
+    jp z,ClassicRank
+    dec a
+    ld de,$e5c8           ; rows 4 and 6, above ENTER YOUR INITIALS
+    jp z,ProgressRank
+    ld hl,TourTitle
+    ld de,$e50a
+RankPrint:
+    ld c,$10
+    jp $a40d
+    assert $ == $b86b
+ScoreFormat:
+    cp 3
+    jr nz,.draw
+    xor a
+.draw:
+    or a
+    jp EntryScore
+TourCaption:
+    db 22,"FIGHTERS OF TOURNAMENT"
+TourTitle:
+    db 10,"TOURNAMENT"
+TourTip:
+    db " 32 TOURNAMENT BOARDS.",1," CLASSIC RULES APPLY.",0
+; Repeat the straight border until the last two rows.
+TallColumn:
+    push hl
+    push bc
+    ld b,e
+.loop:
+    ld (hl),d
+    inc hl
+    ld (hl),e
+    inc hl
+    inc e
+    ld a,e
+    sub b
+    cp 2
+    jr nz,.span
+    ld a,c
+    cp 3
+    jr nz,.next
+    inc e                ; four-row frame omits the center tile
+    jr .next
+.span:
+    cp 3
+    jr nz,.next
+    ld a,c
+    cp 4
+    jr c,.next
+    dec e
+.next:
+    dec c
+    jr nz,.loop
+    pop bc
+    pop hl
+    inc hl
+    jp $2103
+CardLabel:
+    ld bc,-58
+    cp 10
+    jr z,.under
+    ld bc,-638
+.under:
+    add hl,bc
+    ld a,d
+    cp $c6
+    ld d,$bf
+    jr nz,.grey
+    ld d,$17
+.grey:
+    ld b,10
+CardArt:
+    ld e,(ix+0)
+    inc ix
+    ld c,2
+    call TileColumn
+    djnz CardArt
+    ret
+Tips:
+    dw ClassicTip,SpeedTip,TourTip,TourRaceTip,ProgressTip
+; Native motion processes slots 3, 2, 1 and consumes the fire edge
+; on the first held ball. Clear all Speed Catch timers on that same
+; edge. Later slots fly normally with their own stored rebound angles.
+; Natural expiry never calls this routine. The caller plays one sound.
+ReleaseSticky:
+    ld ($c4c0),a
+    ld a,(Race)
+    or a
+    ret z
+    ld a,($c659)
+    cp 3
+    ret nz
+    xor a
+    ld ($c448),a
+    ld ($c454),a
+    ld ($c460),a
+    ret
+; The stock detector samples the sprite origin. A falling 5x4 ball
+; can pass the left tip of a yellow brick without its origin ever
+; entering the column. Only after a miss, try its last solid pixel
+; on the bottom line. CheckFace handles the seam and both players.
+YellowFoot:
+    ld a,(Mode)
+    or a
+    jr z,.miss
+    bit 0,(ix+0)          ; negative Y
+    jr nz,.miss
+    ld a,(ix+7)
+    add a,3
+    cp 24+8*StartDepth
+    jr c,.miss
+    cp 24+8*WallRows
+    jr nc,.miss
+    ld l,a
+    ld a,(ix+8)
+    add a,3
+    ld h,a
+    call CheckFace
+    jp nc,$5776           ; native top rebound and normal erase/score
+.miss:
+    ld a,(ix+7)           ; displaced first instruction of $583f
+    jp $5842
+TourEnd:
+    defs $b960-$,0
+    assert $ == $b960
     db $dd,$21,$9f,$b9,$18,$0c,$dd,$21,$cc,$b9,$18,$06,$dd,$21,$f9,$b9 ; b960
     db $18,$00,$dd,$7e,$02,$fe,$ff,$c8,$16,$00,$dd,$5e,$04,$21,$00,$69 ; b970
     db $cd,$ba,$20,$19,$dd,$7e,$03,$dd,$46,$00,$dd,$4e,$01,$dd,$5e,$02 ; b980
