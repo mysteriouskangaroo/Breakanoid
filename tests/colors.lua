@@ -62,7 +62,7 @@ local function run()
  end
  drain(7)
  assert(u(0xc6a7)==0 and u(0xc6a8)==0 and u(0xe50f)==0x8e,"second player's board")
- assert(u(0xc708)==0 and u(0xc6ae)==0 and u(0xc6fc)==16 and u(0xc6fd)==0,"refill state")
+ assert(u(0xc708)==0 and u(0xc6ae)==0 and u(0xc6fc)==0x30 and u(0xc6fd)==0,"refill state")
  drain(5)
  assert(u(0xed71)==3 and u(0xc6a7)==1 and u(0xc6a8)==0 and u(0xe50f)==0x96,"player one green")
  for i=0,233 do

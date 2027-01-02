@@ -32,6 +32,8 @@ and both clocks once. The native player bit ED6F.1 selects the clock.
 | C6D8-C6FA | Five parked seven-byte records |
 | C6FB | Menu dial repeat delay |
 | C6FC-C6FF | Packed decimal volleys. Low bytes for P1 and P2 followed by their high bytes |
+| C708 | LaunchCount, surviving balls pending the next launch |
+| C709 | NextPower, equipped paddle type pending the next serve |
 
 Speed Mode reuses the inactive Breakanoid background workspace. ResetClocks
 clears these slots and both player clocks at game start. Record storage
@@ -76,6 +78,21 @@ loss or player switch, even on the last life.
 ## Game rules
 
 RoundLife at 954B adds one to ED71 on the transition to another board.
+ClearReward requests sound 10 hex (1UP) once and stores the equipped
+type from C659, even when another pill is falling. SaveBalls counts the
+live slots. The hatch path at 0D48 captures that count before slot cleanup.
+A later count of zero leaves this saved value intact.
+
+These two pending bytes belong to a single uninterrupted round transition.
+RestorePower consumes NextPower at the serve. EquipPower restores C463
+and C658-C659 without running a pickup or adding laser ammo. For DOH
+(ED72 = 32) it discards both pending values and equips the normal Vaus.
+There is no ammo display or laser access in that round.
+
+One ball stays parked until the serve. LaunchExtras consumes LaunchCount
+when Timing starts and splits into two or three distinct headings if needed.
+A death does not stage a new transition.
+
 The normal life display draws up to five spare icons. All earned lives
 are kept in the counter. LifePolicy skips score-based bonuses. At 9B74
 ContinueGate forces the existing return at 9B79 even with continues
@@ -85,7 +102,8 @@ enabled in the DIP settings.
 
 The active clock's sixth byte is a zero-based index into E, C, D, L.
 NextPill at 04FC reads this byte without changing it. If the index selects
-D while C46B-C46D contain three active flags, the effective index is L.
+D with three balls, the effective index is L. PreviewCount uses the pending
+launch count while parked and the actual flags at C46B-C46D after release.
 StartPreview at 5DDC runs at the serve for rounds 1 through 32. It saves
 the fifteen tile pairs in columns 11-25 to C710-C72D, shared with the
 inactive Breakanoid lower grid.
@@ -119,11 +137,16 @@ The shadow goes in slot 2 when free. While a paddle power or transition
 uses that space, the shadow is kept outside the sprite list. The pill
 continues its normal rotation, fall and catch tests. PickupPolicy at
 7FBF lets E, C or L change C463 while preserving active multiball flags.
+For D, CheckTriple calls the capsule cleanup at 53EB before the native
+power replacement path can release held balls or change the Vaus.
+It then refills the live slots, leaving the equipped power and ammo intact.
 HeldOffset follows the previous paddle position for each caught ball.
 RefillBalls uses the native split with one survivor. With two, AddThird
 copies one ball into the empty slot with a neighboring heading.
 
-LaserGate only blocks new volleys when the supply runs out. CountShot
+LaserService waits until Timing is set so the launch button cannot
+fire the carried laser while the ball is parked. LaserGate blocks new
+volleys when the supply runs out. CountShot
 runs at 519B after an accepted fire input. Both beams belong to one
 volley. Dry presses and the second collision probe cost nothing. After
 the last volley, LaserService waits for both shot slots to finish and

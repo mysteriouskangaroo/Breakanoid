@@ -29,14 +29,14 @@ emu.register_frame_done(function()
   assert(u(0xc706)==1 and u(0xc43a)-u(0xc43b)==8 and u(0xc462)==5,"ceiling "..u(0xc706).." speed "..u(0xc462))
   assert(u(0xed71)==3,"bonus life granted")
   assert(u(0xe1ff)==0x4c and u(0xe1bf)==0x4d and u(0xe17f)==0x4e,"BONUS brick on shrink")
-  assert(u(0xe13f)==4 and u(0xe0ff)==2 and u(0xc6fc)==0,"temporary +20")
+  assert(u(0xe13f)==3 and u(0xe0ff)==2 and u(0xc6fc)==0,"temporary +10")
  end
  if f==1051 then
   for i=0,51 do w(0xed8b+i,21) end
   w(0xed83,105)
  end
  if f==1054 then
-  assert(u(0xed83)==104 and u(0xc4d9)==9,"short bat blue worth 90")
+  assert(u(0xed83)==104 and u(0xc4d9)==8,"short bat blue worth 80")
   assert(u(0xc704)==0 and u(0xc708)==0 and u(0xc462)==5,"early blue speed")
  end
  if f==1066 then

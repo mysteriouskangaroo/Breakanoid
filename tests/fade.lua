@@ -123,11 +123,11 @@ local function run()
     w(p+1,base+4*((25-x)%(scene==0 and 3 or 4))+(y+u(0xc70b))%4)
    end
   end
-  if clear==9 then
-   -- At +80 the ceiling adds only ten. The permanent balance stays at 80.
+  if clear==4 then
+   -- The short Vaus cannot push the third permanent +30 over +90.
    board(-1,0)
    place(0,33,143,2) step(4)
-   assert(u(0xc706)==1 and u(0xe23f)==0xc7 and u(0xe13f)==0xcb and u(0xc6fc)==0x80,"short Vaus cap")
+   assert(u(0xc706)==1 and u(0xe23f)==0xc7 and u(0xe13f)==0xcb and u(0xc6fc)==0x90,"short Vaus cap")
   end
   local function score()
    local function dec(a) return (u(a)>>4)*10+(u(a)&15) end
@@ -135,10 +135,10 @@ local function run()
   end
   local before=score()
   clearLast(scene)
-  local bonus=math.min(9,clear-1+2*u(0xc706))
+  local bonus=math.min(9,3*(clear-1)+u(0xc706))
   assert(score()-before==7+bonus,"blue award on clear "..clear)
-  assert(u(0xc6fc)==math.min(clear,9)*16 and u(0xc6fe)==0 and u(0xed71)==3+clear,"bonus cap or missing life "..clear)
-  if clear==8 or clear==10 then m.video:snapshot() end
+  assert(u(0xc6fc)==math.min(clear,3)*0x30 and u(0xc6fe)==0 and u(0xed71)==3+clear,"bonus cap or missing life "..clear)
+  if clear==2 or clear==10 then m.video:snapshot() end
   place(0,228,124,12) step(2)
   assert(u(0xc6a7)==target and u(0xed83)==105,"return "..clear)
   local left=u(0xc6a8)

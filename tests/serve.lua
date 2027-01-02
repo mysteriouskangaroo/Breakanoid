@@ -71,13 +71,13 @@ emu.register_frame_done(function()
  elseif not scored then
   assert(f-returned<35,"no brick hit on rebound")
   if u(0xed83)==130 then
-   assert(u(0xc4d9)==1 and u(0xc704)==1 and u(0xc6ac)==19)
+   assert(u(0xc4d9)==1 and u(0xc704)==1 and u(0xc6ac)==14)
    scored=f
   end
  elseif u(0xed71)==2 and u(0xc448)>0 and y==0 then
   -- The hit removed one brick from row 23. Losing the life removes
   -- the other twelve, while all thirteen on row 16 must remain.
-  assert(u(0xc707)==0 and u(0xc704)==0 and u(0xed83)==118 and u(0xc6ac)==20)
+  assert(u(0xc707)==0 and u(0xc704)==0 and u(0xed83)==118 and u(0xc6ac)==15)
   for col=0,12 do
    assert(u(cell(15*13+col))==29 and u(cell(22*13+col))==0)
   end

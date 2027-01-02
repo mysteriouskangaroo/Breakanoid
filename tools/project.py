@@ -277,11 +277,12 @@ def add_prompt_sprites(chips):
                        for x in range(8)] for _ in range(8)]
             if ids in (tick, fast, top):
                 pixels[0][0] = pixels[7][0] = 1
-            if ids in (ice, rank):
-                letter = ('111','100','110','100','100') if ids == ice else (
-                    '1110','1001','1110','1010','1001')
+            if ids == ice:
+                # Both capsules unlock at rank 26. Keep one clear pixel
+                # between the F and R on the shared eight-pixel tile.
+                letter = ('11101110','10001001','11001110','10001010','10001001')
                 for y, row in enumerate(letter, 1):
-                    for x, bit in enumerate(row, 4 if ids == ice else 1):
+                    for x, bit in enumerate(row):
                         if bit=='1':
                             pixels[y][x] = 0
             hud_tile(0x700+tile, pixels)

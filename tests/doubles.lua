@@ -31,7 +31,7 @@ emu.register_frame_done(function()
  if u(0xc448)>0 and u(0xc4a5)==0 and u(0xc43a)-u(0xc43b)==16 then
   if player==5 and player2>0 then
    assert(hit and player1>=30 and player2>=30 and launched==2 and u(0xed71)==2 and u(0xed83)==104)
-   assert(u(0xc6fc)==0x40 and u(0xc6fd)==0x20 and u(0xe13f)==0xc6 and u(0xe0ff)==0xc2,"P1 bonus after switch")
+   assert(u(0xc6fc)==0x90 and u(0xc6fd)==0x30 and u(0xe13f)==0xcb and u(0xe0ff)==0xc2,"P1 bonus after switch")
    print("PASS doubles - player prompts, two manual serves, grid, life and separate brick bonuses restored")
    m:exit() return
   end
@@ -39,9 +39,9 @@ emu.register_frame_done(function()
    if player==5 then
     -- Seed distinct earned totals, then let two real drains switch turns.
     assert(u(0xc6fc)==0 and u(0xc6fd)==0)
-    mem:write_u8(0xc6fc,0x40) mem:write_u8(0xc6fd,0x20)
+    mem:write_u8(0xc6fc,0x90) mem:write_u8(0xc6fd,0x30)
    else
-    assert(u(0xe1ff)==0x4c and u(0xe1bf)==0x4d and u(0xe17f)==0x4e and u(0xe13f)==4 and u(0xe0ff)==2,"P2 bonus on serve")
+    assert(u(0xe1ff)==0x4c and u(0xe1bf)==0x4d and u(0xe17f)==0x4e and u(0xe13f)==5 and u(0xe0ff)==2,"P2 bonus on serve")
    end
    fire:set_value(1) launched=launched+1
   end

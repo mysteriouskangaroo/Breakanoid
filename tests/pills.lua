@@ -37,7 +37,7 @@ local function approach(row,roll,x)
   w(0xc6aa,((4*roll-83)*205)%256)
  end
  w(0xc707,1)
- place(0,39+8*row,x or 124,2)
+ place(u(0xc46b)==1 and 0 or 1,39+8*row,x or 124,2)
 end
 local function run()
  assert(tap and u(0xc700)==1)
@@ -55,7 +55,7 @@ local function run()
   end
   assert(u(0xed83)==13 and u(0xc490)==tile,"drop row "..row.." got "..u(0xc490))
   if tile==0 then return end
-  assert(u(0xc6ac)==20,"restart at release")
+  assert(u(0xc6ac)==15,"restart at release")
   assert(u(0xc48d)==24+8*row and u(0xc48e)==120,"capsule position")
   local attr=({[0xa0]=0xa9,[0xf0]=0x9b,[0xf8]=0x93})[tile]
   local inFlightSeed=u(0xc6aa)
@@ -82,7 +82,7 @@ local function run()
    step()
    if roll==nil and y==132 then
     assert(u(0xed83)==13,"missing in-flight hit "..u(0xed83))
-    assert(u(0xc6ac)==20 and u(0xc6aa)==inFlightSeed,"yellow advanced with a pill falling")
+    assert(u(0xc6ac)==15 and u(0xc6aa)==inFlightSeed,"yellow advanced with a pill falling")
    end
    ticks=ticks-1
    if ticks==0 then
@@ -95,20 +95,20 @@ local function run()
   assert(u(0xc489)==0,"shadow")
  end
  -- Reach the first threshold without writing the countdown. Include
- -- both yellow grids and check an eligible green hit at 19.
- assert(u(0xc6ac)==20,"fresh serve interval")
+ -- both yellow grids and check an eligible green hit before 15.
+ assert(u(0xc6ac)==15,"fresh serve interval")
 
  w(0xc6aa,seed)
- for i=1,19 do
+ for i=1,14 do
   local row=({9,12,19})[1+(i-1)%3]
   drop(row,row==9 and 13 or 29,nil,0)
-  assert(u(0xc6ac)==20-i and u(0xc6aa)==seed,"progress "..i)
+  assert(u(0xc6ac)==15-i and u(0xc6aa)==seed,"progress "..i)
  end
  drop(19,29,nil,0)
  drop(12,29,nil,0)
  assert(u(0xc6ac)==0 and u(0xc6aa)==seed and u(0xc48d)==0,"yellow spent the ready pill")
  drop(9,13,nil,0xa0)
- assert(u(0xc6ac)==20 and u(0xc6aa)==seed,"deferred drop and reset")
+ assert(u(0xc6ac)==15 and u(0xc6aa)==seed,"deferred drop and reset")
  count(3)
  assert(u(0xe27f)==2 and u(0xe23f)==7,"Triple at five must stay at five")
  assert(u(0xc440)~=u(0xc44c) and u(0xc44c)~=u(0xc458),"split angles")
@@ -119,19 +119,19 @@ local function run()
  board(-1,0) w(0xed83,1)
  park() place(0,33,143,2) step(4)
  assert(u(0xc706)==1,"missing short Vaus")
- -- On the next complete interval, break 20 itself is orange-red.
+ -- On the next complete interval, break 15 itself is orange-red.
  -- Its Triple selection becomes R while three balls are alive.
- for i=1,19 do
+ for i=1,14 do
   drop(9,13,nil,0)
-  assert(u(0xc6ac)==20-i,"second interval "..i)
+  assert(u(0xc6ac)==15-i,"second interval "..i)
  end
  w(0xc6aa,((8-83)*205)%256)
  w(0xc704,52) w(0xc462,8)
  drop(6,5,nil,0xf0)
  count(3)
- assert(u(0xc704)==42 and u(0xc462)==7 and sounds[6]==1,"high rank cap")
- assert(u(0xe33f)==0x84 and u(0xe37f)==0xdc,"meter did not fall from max to 42")
- -- At 42 the next drop is due in five contacts with three balls.
+ assert(u(0xc704)==45 and u(0xc462)==7 and sounds[6]==1,"high rank cap")
+ assert(u(0xe33f)==0x84 and u(0xe37f)==0xdf,"meter did not fall from max to 45")
+ -- At 45 the next drop is due in five contacts with three balls.
  local function remaining(hits,bank)
   assert(u(0xc70c)==bank and u(0xe2bf)==12,"freeze bank "..bank)
   assert(u(0xe2be)==0xe0,"white arrow during Freeze")
@@ -147,29 +147,27 @@ local function run()
  drop(3,21,5,0xf8)
  count(3)
  assert(sounds[0x16]==1,"gold sound")
- remaining(10,10)
+ remaining(6,6)
  m.video:snapshot()
  -- Waiting longer than the previous duration costs nothing.
  for i=1,600 do park() step() end
- remaining(10,10)
+ remaining(6,6)
  for i=0,2 do place(i,228,117+i*7,12) end
  step(2)
- remaining(7,7)
+ remaining(3,3)
  m.video:snapshot()
- assert(u(0xc704)==42 and u(0xc6ab)==5 and u(0xc708)==0,"three simultaneous frozen hits")
+ assert(u(0xc704)==45 and u(0xc6ab)==5 and u(0xc708)==0,"three simultaneous frozen hits")
  drop(3,21,5,0xf8)
- remaining(10,10)
+ remaining(6,6)
  assert(sounds[0x16]==2,"second gold sound")
- for i=1,10 do
+ for i=1,6 do
   park() place(0,228,124,12) step(2)
-  local due=i==10 and 1 or 0
-  assert(u(0xc704)==42 and u(0xc708)==due,"resume with three balls "..i)
-  remaining(due==1 and 5 or 10-i,10-i)
+  local due=i==6 and 1 or 0
+  assert(u(0xc704)==45 and u(0xc708)==due,"resume with three balls "..i)
+  remaining(due==1 and 5 or 6-i,6-i)
  end
  count(3)
- park() place(2,248,120,12) step(2)
- count(2)
- -- The earned release waits if neither D nor Freeze is legal.
+ -- All three slots are occupied. Below rank 26 the earned drop waits.
  w(0xc704,25) w(0xc462,6)
  drop(10,13,1,0)
  local held=u(0xc6aa)
@@ -178,32 +176,57 @@ local function run()
  assert(u(0xc6ac)==0 and u(0xc6aa)==held,"spent the waiting pill")
  w(0xc704,26)
  drop(10,13,nil,0xf8)
- assert(u(0xc6ac)==20 and u(0xc70c)==10,"Freeze unlock at 26")
- w(0xc704,40) w(0xc462,7)
- drop(10,13,2,0xf8)
- count(2)
- assert(u(0xc704)==40 and u(0xc70c)==10,"rank 40 must exclude R")
- w(0xc704,41) w(0xc462,7)
+ assert(u(0xc6ac)==15 and u(0xc70c)==6,"Freeze unlock at 26")
  drop(10,13,2,0xf0)
+ count(3)
+ assert(u(0xc704)==19 and u(0xc462)==6 and sounds[6]==2,"R at 26 with three")
+ -- Replenish each empty slot, including a primary ball lost first.
+ -- Park the survivors at distinct X positions until the catch.
+ for slot=2,0,-1 do
+  park() place(slot,248,124,12) step(3)
+  count(2)
+  -- The native updates at 096B and 08C4 close a primary gap across
+  -- two frames. Reference the parked positions after both moves.
+  local survivors={}
+  for i=0,2 do
+   if u(0xc46b+i)~=0 then survivors[#survivors+1]=120+24*i end
+  end
+  w(0xc704,slot==2 and 25 or 26)
+  drop(10,13,2,0xa0)
+  count(3)
+  for _,x in ipairs(survivors) do
+   local seen=false
+   for j=0,2 do
+    if math.abs(u(0xc4a6+4*j)-x)<10 then seen=true end
+   end
+   assert(seen,"survivor lost on refill "..slot.." at "..x)
+  end
+  assert(u(0xc6ab)==5 and u(0xc70c)==6,"refill preserves freeze")
+ end
+ park() place(2,248,120,12) step(2)
  count(2)
- assert(u(0xc704)==31 and u(0xc462)==7 and sounds[6]==2,"rank 41 must allow R")
+ w(0xc704,26)
+ drop(10,13,1,0xf8)
+ drop(10,13,0,0xf0)
+ count(2)
+ assert(u(0xc704)==19 and u(0xc462)==6 and sounds[6]==3,"R at 26 with two")
  park() place(1,248,124,12) step(2)
  count(1)
- w(0xc704,41) w(0xc462,7)
+ w(0xc704,26)
  drop(8,13,0,0xf0)
- assert(u(0xc704)==31 and u(0xc462)==7 and sounds[6]==3,"single ball R at 41")
- w(0xc704,40)
- drop(8,13,3,0xf8)
- assert(u(0xc704)==40 and u(0xc70c)==10,"single ball F at 40")
+ assert(u(0xc704)==19 and sounds[6]==4,"single ball R at 26")
+ w(0xc704,26)
+ drop(8,13,1,0xf8)
+ assert(u(0xc704)==26 and u(0xc70c)==6,"single ball F at 26")
  w(0xc704,25) w(0xc462,6)
  park() step(2)
- assert(u(0xe27f)==3 and u(0xe23f)==2,"both timers reset")
+ assert(u(0xe27f)==2 and u(0xe23f)==8,"both timers reset")
  drop(8,13,1,0xa0)
  count(3)
- assert(u(0xc70c)==10 and u(0xe27f)==3 and u(0xe23f)==2,"Triple must preserve 10")
- for i=1,10 do
+ assert(u(0xc70c)==6 and u(0xe27f)==2 and u(0xe23f)==8,"Triple must preserve 6")
+ for i=1,6 do
   park() place(0,228,124,12) step(2)
-  assert(u(0xc708)==(i==10 and 2 or 1),"unexpected move after split at 10 on hit "..i)
+  assert(u(0xc708)==(i==6 and 2 or 1),"unexpected move after split on hit "..i)
  end
  -- Another split late in the next interval tops it up to five.
  park() place(2,248,120,12) step(2)
@@ -211,7 +234,8 @@ local function run()
  count(1)
  park() place(0,228,124,12) step(2)
  assert(u(0xe27f)==2 and u(0xe23f)==4,"two returns before split")
- drop(8,13,0,0xa0)
+ assert(u(0xc704)==26,"both support pills unlocked")
+ drop(8,13,2,0xa0)
  count(3)
  assert(u(0xe27f)==2 and u(0xe23f)==7,"top up two to five")
  for i=1,5 do
@@ -219,7 +243,7 @@ local function run()
   assert(u(0xc708)==(i==5 and 3 or 2),"late split dropped at "..i)
  end
  assert(u(0xed71)==3 and u(0xc658)==0 and u(0xc659)==0,"life or classic pill")
- print("PASS pills - split at 2/5/10, two full 20-break intervals, both yellow grids, deferred green and immediate orange, paused in flight, all eight frames, native timing and shadow, eligible colors, triple split, R/F with three, no D with two, refreshed ten-return freezes, D only through 25, held release, F at 26, R cutoff at 41 with one and two balls")
+ print("PASS pills - two 15-break intervals, yellow deferral, no count in flight, eight frames, D at one or two balls with every slot tested, no D with three, F and R at 26, 52 to 45, six frozen contacts and refresh")
  m:exit()
 end
 local play=coroutine.create(run)

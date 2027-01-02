@@ -64,7 +64,7 @@ emu.register_frame_done(function()
   return
  end
  if u(0xed83)==14 then return end
- expected=expected+rows[index][3]+(short and 2 or 0)
+ expected=expected+rows[index][3]+(short and 1 or 0)
  assert(u(0xed83)==13 and score()==expected,"row "..rows[index][1].." expected "..expected.." actual "..score().." at "..f)
  index=index+1
  if index<=#rows then

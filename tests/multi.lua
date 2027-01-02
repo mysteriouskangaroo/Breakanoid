@@ -76,11 +76,11 @@ local function run()
   hit(math.min(rank+1,52),true,0)
  end
  -- Freeze at one return before a speed step. No early acceleration.
- w(0xc704,28) w(0xc462,6) w(0xc70c,10)
- for i=1,10 do
+ w(0xc704,28) w(0xc462,6) w(0xc70c,6)
+ for i=1,6 do
   park() place(0,228,124,12) step(2)
-  if i==10 then phase=phase+1 end
-  assert(u(0xc704)==28 and u(0xc462)==6 and u(0xc708)==phase and u(0xc70c)==10-i,"held rank and speed")
+  if i==6 then phase=phase+1 end
+  assert(u(0xc704)==28 and u(0xc462)==6 and u(0xc708)==phase and u(0xc70c)==6-i,"held rank and speed")
  end
  hit(29,false,1) hit(30,false,2) delayed(30,2)
  assert(u(0xc462)==7,"rank 29 speed")
@@ -129,8 +129,8 @@ local function run()
   loss(52,n,2,math.min(n,4))
   loss(42,n,1,math.min(n,2))
  end
- loss(52,5,2,10,10)
- loss(52,5,1,7,7)
+ loss(52,5,2,6,6)
+ loss(52,5,1,3,3)
  -- The same three-to-two-to-one path at rank 42. Drop on the
  -- second contact, despite the next threshold being just one away.
  loss(42,5,2,4)

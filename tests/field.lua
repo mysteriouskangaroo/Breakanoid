@@ -80,7 +80,7 @@ local function checkFloor()
     assert(glyph>=0 and glyph<=9,"counter digit")
    elseif y==28 and x>=21 and u(0xc706)==1 then
     if x<=23 then assert(attr==0x9f and tile==0x4c+x-21,"bonus brick")
-    else assert(tile==(attr==0xf1 and 0xc2 or 2)+(x==24 and 2 or 0),"temporary +20") end
+    else assert(tile==(attr==0xf1 and 0xc2 or 2)+(x==24 and 1 or 0),"temporary +10") end
    elseif y>22 or cell(286+x//2)==0 then
     local match=tile==column+(y+scroll)%4
     local rowColor=color
@@ -125,7 +125,7 @@ local frozen=0
 emu.register_frame_done(function()
  f=f+1
  -- Use a single-ball path through all four colors and the row-23 limit.
- if f==1047 or f==1051 then fire:set_value(f==1047 and 1 or 0) end
+ if f==1048 or f==1052 then fire:set_value(f==1048 and 1 or 0) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(18) end
  if f==756 then dial:set_value(36) end
@@ -186,7 +186,7 @@ emu.register_frame_done(function()
   local reduced=pillY>=225 and pillY<236 and pillID==0xf0 and u(0xc48d)==0
   pillY,pillID=u(0xc48d),u(0xc663)
   if reduced then
-   returns=math.max(0,math.min(returns,52)-10)
+   returns=math.max(0,math.min(returns,52)-7)
   end
   -- A shaded floor tile needs a wall or a live brick above and to its left.
   if u(0xc708)~=phase or u(0xed83)~=previousN then
@@ -217,7 +217,7 @@ emu.register_frame_done(function()
    for i=0,298 do
     local old=last[i]
     if old and old~=0 and cell(i)==0 then
-     earned=earned+points[old]+2*u(0xc706)
+     earned=earned+points[old]+u(0xc706)
      hits[old]=true
     end
    end

@@ -49,7 +49,10 @@ the limit, the hatch opens on your next serve. Round 33 ends with the
 boss explosion and **ALL**, including when the penalty reaches the limit
 on your last life.
 
-Each round clear gives one extra life for the next round. There are no
+Clearing a round plays the 1UP sound and adds one life. Through round 32,
+you keep your paddle power and launch with the number of balls that
+survived the previous round, including when you use the hatch.
+**Round 33 always starts with a normal Vaus and one ball.** There are no
 score-based extra lives and **no continues**, regardless of cabinet settings.
 
 **NEXT** appears at the bottom right from the serve until the ball is lost or the board clears. The boss has no pills or preview. When no pill is falling,
@@ -62,12 +65,14 @@ release, even if the player misses the pill.
 | --- | --- | --- |
 | 1 | E, Extend | Widens the Vaus. |
 | 2 | C, Catch | Holds returning balls on the Vaus until release or timeout. |
-| 3 | D, Disruption | Restores one or two balls to three. With three balls, the next drop skips to L. |
+| 3 | D, Disruption | Restores one or two balls to three and keeps your paddle power. With three balls, D is skipped for L. |
 | 4 | L, Laser | Activates the laser and adds ten paired volleys to your balance. |
 
 The red **L** and four digits beside **NEXT** show the volleys you
 have left, even with a different power active. A new life or round keeps
-your balance. Collect another L to fire again. For example, saving nine
+your balance. After a death or a switch to E or C, collect another L
+to fire again. Launching with a carried Laser costs no ammo.
+For example, saving nine
 volleys gives you 19 on the next pickup. At zero the counter disappears
 and the Vaus returns to normal.
 
@@ -99,10 +104,10 @@ one hit and changes color and value as it moves down.
 
 | Rows from the top | Color | Full Vaus | Small Vaus |
 | --- | --- | ---: | ---: |
-| 1-4 | Blue | 70 | 90 |
-| 5-8 | Orange | 50 | 70 |
-| 9-12 | Green | 30 | 50 |
-| 13-23 | Yellow | 10 | 30 |
+| 1-4 | Blue | 70 | 80 |
+| 5-8 | Orange | 50 | 60 |
+| 9-12 | Green | 30 | 40 |
+| 13-23 | Yellow | 10 | 20 |
 
 Every serve starts at rank zero. With one ball, each paddle return
 adds one rank up to **52**. Rank alone sets the speed of every ball.
@@ -111,8 +116,8 @@ Brick colors affect scoring and pill drops only.
 | Rank | Ball speed | Meter |
 | --- | --- | --- |
 | 0-4 | 5 | Green |
-| 5-28 | 6 | Yellow, F at 26 |
-| 29-45 | 7 | Orange, R at 41 |
+| 5-28 | 6 | Yellow, F and R at 26 |
+| 29-45 | 7 | Orange |
 | 46-52 | 8 | Red |
 
 The three fixed ticks mark speed increases. F and R mark pill unlocks.
@@ -139,23 +144,24 @@ counts, even when several balls bounce on the same frame.
 Losing a ball caps the current countdown at the new maximum. At rank 42,
 losing the third ball with five left changes the count to four. With
 three left it stays at three. Losing the second ball caps it at two.
-Freeze takes priority until its tenth return. Each drop plays the enemy
+Freeze takes priority until its sixth return. Each drop plays the enemy
 explosion sound.
 
 All pills use the original eight-frame rotation, size and fall speed.
-Break **20 bricks** to earn a pill. Every color counts, including yellow.
-If the 20th brick is yellow, the next blue, orange-red or green brick
+Break **15 bricks** to earn a pill. Every color counts, including yellow.
+If the 15th brick is yellow, the next blue, orange-red or green brick
 releases the pill. Further yellow hits hold that one pill in reserve.
 The count pauses while a pill falls. After a catch, a miss or a new
-serve, the next pill takes 20 more breaks. Before rank 26, only Triple
-can drop. If several balls are in play, the earned pill waits for an
-eligible break after you return to one ball or reach rank 26.
+serve, the next pill takes 15 more breaks. Before rank 26, only Triple
+can drop. With three balls the earned pill waits for an eligible break
+after you lose a ball or reach rank 26. From rank 26 the available
+types have equal chances. With three balls that means 50% F and 50% R.
 
 | Pill | Effect |
 | --- | --- |
-| Red R | Drops only at rank **41 or higher**. Reduces rank by 10. At maximum this takes you from rank 52 to 42 and from speed 8 to 7. Plays the laser sound. |
-| Blue F | Available from rank **26**. Resets both the snowflake and drop counters to **10**. Rank stays frozen through the tenth return, when the wall moves. Plays the gold brick sound. |
-| Cyan D | Splits one ball into three. During multiball, F can drop from rank 26 and R joins it at rank 41. |
+| Red R | Available from rank **26**. Reduces rank by 7. At maximum this takes you from rank 52 to 45 and from speed 8 to 7. Plays the laser sound. |
+| Blue F | Available from rank **26**. Resets both the snowflake and drop counters to **6**. Rank stays frozen through the sixth return, when the wall moves. Plays the gold brick sound. |
+| Cyan D | Splits one ball into three or restores the missing third ball. Cannot drop with three balls in play. |
 
 The bottom row appears with **GET READY**. The Vaus icon shows spare lives. It starts at **2** and shows **0** on
 the last ball. Read the leading edge of the meter for ball speed.
@@ -167,16 +173,16 @@ respectively. The white arrow and digits show the actual returns left
 until the next drop, including multiball and Freeze.
 
 During Freeze the meter turns ice blue and a snowflake replaces
-**RANK**. Catching another F at 03 puts both counters back at 10.
+**RANK**. Catching another F at 03 puts both counters back at 06.
 The final frozen return moves the wall and keeps your rank. With one
 ball at rank 42, for example, the next return reaches 43 and moves the
 wall again.
 
 Breaking the last brick earns **one extra life**, plays the 1UP sound
-and adds **10 points per brick** for that player up to **+90**.
-The **BONUS** brick shows the combined bonus, including up to 20 extra
-points for a small Vaus. The total can never exceed **+90**. With +80
-earned, the small Vaus adds 10. With +90 earned, either paddle gets
+and adds **30 points per brick** for that player up to **+90**.
+The **BONUS** brick shows the combined bonus, including 10 extra
+points for a small Vaus. The total can never exceed **+90**. With +60
+earned, the small Vaus brings it to +70. With +90 earned, either paddle gets
 the same bonus. Further clears still earn a life.
 
 On the **next paddle return**, the original
@@ -190,9 +196,12 @@ life. The E pickup sound sweeps downward as the Vaus shrinks. Both bonuses leave
 bottom row visible. All six rebound angles remain available.
 
 Each player starts with three lives. Only all-clears earn extra lives.
-There are no metal bricks, enemies or continues. Losing the last ball of a life clears only
-occupied cells in row 23. Everything higher stays in place. If the last
-row is empty, the board stays unchanged.
+There are no metal bricks, enemies or continues. Losing the last ball of
+a life clears row 23. If you have another life, the wall then marches
+down one row at a time until at least seven columns reach row 12, the
+bottom of the opening wall. A single brick at row 18 or lower stops the
+march immediately. New rows enter in the usual pattern and existing holes
+stay open. An earned all-clear gives you the normal opening wall instead.
 
 Each player starts on blue. On the paddle return after an all-clear,
 the next background appears from the top down. The first clear brings

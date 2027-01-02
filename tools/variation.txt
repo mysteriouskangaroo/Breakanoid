@@ -40,7 +40,7 @@
 1f87 ChooseDrop Count all breaks with no falling pill. Hold the release on yellow or while no type is available.
 1fb7 BallCount Sum the three native active flags.
 1fc0 EarnLife Pay the life and invalidate the HUD on every clear, even at the bonus cap.
-200b AddStock Add ten per clear only through the ninth clear. Cap the permanent per-player value at 90.
+200b AddStock Add 30 per clear through the third clear. Cap the permanent per-player value at 90.
 201a ResetStats Reset rank, short Vaus, freeze and extra returns before GET READY.
 22ca SpawnDrop Position a pill and shadow outside all three ball slots.
 22f2 ExtraMotion Use fixed speed for Breakanoid balls two and three.
@@ -51,6 +51,12 @@
 2383 ClearMode Clear mode before entering attract.
 238a ChooseLives Initialize both player phases and choose three lives or the cabinet DIP.
 23a4 MoveProgressive Move the Breakanoid ball at the selected speed.
+24ff LossBurst Run the native explosion, then check the Speed Mode boss or the outgoing Breakanoid player's surviving wall.
+2518 LossDepth Stop on row 18 or when seven columns reach row 12. Otherwise move one row and wait 12 frames.
+2552 CheckTriple Take Speed D before native pickup cleanup. Preserve the paddle, holds and laser state.
+256c ClearReward Save the equipped power and survivor count, request the extra life sound and stop the clocks.
+257d LaunchExtras Arm the timer on release and launch one, two or three balls from the new serve.
+2595 PreviewCount Use the pending launch count for NEXT until the next serve leaves the paddle.
 297c RankResult Cap a failed lap, charge only later rounds and invert for A139. Preserve ALL times.
 29b7 DisplayHUD Show TOTAL, active player and LAP in Speed Mode or the best time outside play.
 2a0f NextReturn Propose the next rank, saturating at 52. Only committed changes can affect speed.
@@ -83,13 +89,14 @@
 4e30 ShadowGuard Protect the first extended row during native erasure.
 4e3f IconLives Select a single icon for Breakanoid only.
 4e4c DropFrame Service timers and use the original spin and fall routine at 5329.
-4e5e CaughtDrop Keep the stock catch outside Breakanoid. Select Breakanoid effects by the base pair at C663.
+4e5e CaughtDrop Select Breakanoid effects by the base pair at C663. Check Speed D before native cleanup.
 4e71 DrawAmmo Show L times four digits for a positive balance even with another paddle power.
 5042 DeathNotice Draw seven white sprite pairs for the penalty in Speed Mode.
 506a DebrisSize Keep the penalty visible through the pause after the explosion.
-5077 TakePill Dispatch R, F or Triple. Reset the normal multiball count on a split.
+5077 TakePill Reduce rank by seven, freeze or restore three balls. Refill the normal wait on D.
+508d SaveBalls Save a nonzero live count before a successful round transition or hatch exit.
 50a6 SetRank Store the rank and select speed 5 through rank 4 or 6 at 5 through 28. Delegate higher ranks to RankSpeed.
-50ba TakeFreeze Reset to ten returns and play the gold sound.
+50ba TakeFreeze Reset to six returns and play the gold sound.
 50c6 FinishReturns Draw the scheduled shift after ball updates.
 548a ReadStock Get the selected player's decimal balance in DE and set Z if empty.
 549a ChangeStock Saturating four-digit addition for Speed Mode ammunition. The 9999 operand spends one volley.
@@ -119,14 +126,14 @@
 5d27 FirstShadow Recover the shadow from grid index zero when clearing index 13.
 5d68 March Move the native grid down and recolor the three boundary rows.
 5dc6 PaintRow Walk all 26 tile columns at the current wall offset.
-5ddc StartPreview Save fifteen floor tiles for the ammo and NEXT displays on rounds 1 through 32.
+5ddc StartPreview Save fifteen floor tiles for ammo and NEXT on rounds 1 through 32.
 5e5c FullSpan Eight successive fill levels, using tile IDs outside the floor range.
 5e64 HalfSpan Four returns fill this eight-pixel portion.
 5e68 TickSpan Eight fill levels with speed markers.
-5e70 IceSpan Eight steps for ranks 21 to 28, including the Freeze unlock at 26.
+5e70 IceSpan Eight steps for ranks 21 to 28, including the shared F and R unlock at 26.
 5e78 FastSpan Speed 7. Change shade at rank 31 when the interval falls to two.
 5e7e SixSpan Six steps for ranks 35 to 40.
-5e84 RankSpan R marker at 41 and progress up to 45.
+5e84 RankSpan Plain fill from rank 41 through 45.
 5e89 TopSpan Red at speed 8, deeper red for the one-return interval from rank 51.
 64f8 ClearScene Map the active permanent bonus to a background and stop at red from the third clear.
 650d DrawScene Select the current player's pattern on a fresh board.
@@ -155,7 +162,7 @@
 68b6 BelowCap Carry if the lap is below three minutes.
 68bc CopyWall Copy 22 rows as two passes of 22 LDD instructions to save time for the paddle area.
 68ec ClearOwner Point to the active player's wall refill state.
-68f2 LossBurst Run the native explosion before checking for a timed boss victory.
+68f2 LowOccupied Block the loss march if the active player's lower grid has any survivors.
 7404 SlideTiles Move all 29 background rows, insert the seam row and retain 23 brick rows.
 7413 ScrollWall Copy the visible column then regenerate the top row.
 742a AdvanceSound Send enemy explosion command 14h to the native sound queue after each shift.
@@ -170,14 +177,15 @@
 7589 AutoHatch Suppress the native 5400-frame gate trigger only in Speed Mode.
 75d8 AmmoNumber Print the multiplication symbol followed by the stored balance.
 75e0 StockDigits Draw four decimal digits without altering the player's balance.
-760c PillPool D only below 26. Allow F at 26 and R at 41. Exclude D with multiple balls. Return 3 or 4 to wait.
+760c PillPool D only below 26. Allow F and R together from 26. Exclude D only at three balls. Return 3 to wait.
+7634 RestorePower Initialize the previous paddle anchor and consume the carried Speed Mode power once.
 766e PaintTop Undo ceiling shadows over incoming gaps while preserving the border and surviving bricks.
 7db0 ShowMenu Open the credit screen with the remembered selection and fresh dial baseline.
 7ddb MenuInput Advance the description and accept 16 counts of dial travel after settling.
 7e12 SaveLimit Save the smaller of the existing wait and the new maximum.
 7e1b DropBall Set Y 128 and X 32 through 224 for the sprite and prior collision sample.
 7e38 LaserGate Allow the next paired volley only while shots remain. Classic remains unlimited.
-7e49 LaserService Let the final beams resolve before restoring the normal Vaus.
+7e49 LaserService Reserve the launch press for the serve. Let the final beams resolve before restoring the normal Vaus.
 7e75 BoardReturn Mark an earned refill before considering a normal or frozen contact.
 7f98 EraseBounds Let Breakanoid clear E0C6, the right tile of the upper-right brick. Retain native bounds in other modes.
 7fab TextureStage Resolve a stage pattern for native erasure without changing the round.
@@ -195,6 +203,7 @@
 87ce FailedLap Set the active lap to three minutes and add it once to the saved split without opening a hatch.
 87d4 OpenHatch Start the right exit or deliver the native last hit on round 33.
 87e4 BrickAward Score the base brick value plus at most nine bonus units. Each unit pays ten displayed points.
+87f3 EquipPower Restore the paddle and pickup bytes. Discard all pending upgrades and extra balls on entering DOH.
 8fc0 ClassicFooter Display the current round below the Classic initials prompt.
 8fd6 EntryScore Draw the qualifying score and return NZ to skip the Breakanoid round.
 8ff0 RefillCheck Resolve a pending refill after all ball updates, before drawing the rank and countdown.
@@ -239,7 +248,7 @@ c6a8 WipeLeft Remaining row update ticks from 58 to zero. Near-ball holds and wa
 c6a9 LastScroll Last observed wall offset for frame scheduling.
 c6aa DropSeed Pseudorandom seed for pill type, advanced only at release.
 c6ab ExtraHits Remaining multiball protection. A split sets five. Ball loss can only lower it.
-c6ac PillLeft Remaining breaks in this life until a pill is due. Zero holds a single release.
+c6ac PillLeft Count down from 15 with no falling pill. Zero holds a single release.
 c6ad LastMeter Cached rank and Freeze bit.
 c6ae ClearP1 Player one wall refill. Zero during play, one on a last hit and two after a rebound.
 c6af ClearP2 Player two pending refill. A drain rebuilds the grid before switching players.
@@ -260,12 +269,12 @@ c701 Choice Remembered selector row. Classic 0, Speed 1, Breakanoid 2.
 c702 PrevDial Stable dial reference for modular travel.
 c703 LastStart Previous active-low Start inputs. Require both released before accepting a press.
 c704 Returns Paddle rank for this life. Saturate at 52 even while the wall keeps moving.
-c706 ShortBat Enables the short Vaus and the extra 20 points per brick.
+c706 ShortBat Enables the short Vaus and the extra 10 points per brick.
 c707 InRally Zero while waiting or descending before the first return. One enables brick collisions.
-c708 Phase1 Player one row phase.
-c709 Phase2 Player two row phase.
+c708 Phase1 Player one row phase in Breakanoid. Pending Speed Mode launch count until release.
+c709 Phase2 Player two row phase in Breakanoid. Equipped Speed Mode power between rounds.
 c70b Texture Background offset shared by the brick field and paddle area.
-c70c FreezeHits Shared drop and thaw countdown. Each F resets it to ten.
+c70c FreezeHits Shared drop and thaw countdown. Each F resets it to six.
 c70f PendingRows Wall drops from recent paddle contacts.
 c710 LowGrid1 Player one rows 19 through 23. In Speed Mode the first thirty bytes save the HUD floor.
 c76b LowGrid2 Player two rows 19 through 23.

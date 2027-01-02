@@ -26,12 +26,14 @@ TopSpeed    equ 8
 TopCount    equ 46         ; rank alone determines the speed of every live ball
     assert TopSpeed == FastSpeed+1
 FastCount   equ 29
-FreezeMin   equ 26         ; below halfway only D can fall
-RankPillMin equ 41         ; R unlocks at the start of the red segment
+SupportMin  equ 26         ; F and R unlock together, below halfway only D can fall
+RankCut     equ 7          ; a pickup at 52 brings speed 8 back to 7
 MultiLimit  equ 5          ; three balls, two get one less unless rank requires five
-FreezeLimit equ 10         ; reset both counters, including during multiball
+FreezeLimit equ 6          ; reset both counters, including during multiball
 MaxRank     equ 52
 WallRows    equ 23         ; three empty 8-pixel rows before the Vaus
+StartDepth  equ 12         ; lower edge of the second opening band
+LossStop    equ 18         ; last row of the native grid
 LowCells    equ (WallRows-18)*13
 LastLowRow  equ LowCells-13
 ScoreBank   equ $c680       ; EF79 owner. Only score modes swap C4DF-C4E1.
@@ -59,13 +61,17 @@ ShortBat    equ $c706
 InRally     equ $c707       ; brick contact enabled after the first return
 Phase1      equ $c708
 Phase2      equ $c709
+; In Speed Mode these slots bridge the same player's successful transition.
+; ChooseLives clears both before the first serve of a new game.
+LaunchCount equ Phase1
+NextPower   equ Phase2
 NewRow      equ $c70a
 DropSeed    equ $c6aa      ; selects the pill type only
 PillLeft    equ $c6ac      ; zero holds one release for a non-yellow brick
 ClearP1     equ $c6ae      ; 0 playing, 1 awaiting a return, 2 refill this frame
 ClearP2     equ $c6af
 LastMeter   equ $c6ad      ; painted rank with bit 7 set during Freeze
-PillInterval equ 20
+PillInterval equ 15
 ExtraHits   equ $c6ab      ; unspent multiball wait, including after a loss
 FreezeHits  equ $c70c      ; returns until thaw and forced drop
 PendingRows equ $c70f
@@ -285,8 +291,8 @@ RaceFrame:
     or a
     ret nz
     inc a
-    ld (Timing),a
-    ret
+    jp LaunchExtras
+    nop
 StopClock:
     jp HidePreview
     defs 2,$ff
@@ -302,7 +308,7 @@ RoundLife:
     ld a,(Race)
     or a
     jr z,.round
-    call StopClock
+    call ClearReward
     call NewLap
     ld hl,$ed71
     inc (hl)
@@ -568,7 +574,7 @@ NextPill:
     cp 2
     jr nz,.lookup
     push hl
-    call BallCount
+    call PreviewCount
     pop hl
     cp 3
     jr c,.lookup
@@ -1221,8 +1227,21 @@ UpdatePaddle:
     db $c4,$a7,$ca,$05,$0e,$3e,$18,$cd,$ae,$67,$3e,$03,$cf,$21,$89,$c4 ; 0d10
     db $11,$8a,$c4,$01,$27,$00,$36,$00,$ed,$b0,$3a,$65,$c4,$e6,$0f,$fe ; 0d20
     db $02,$28,$15,$3a,$63,$c4,$e6,$0f,$fe,$02,$28,$0c,$21,$b9,$c4,$cd ; 0d30
-    db $34,$0e,$21,$85,$c4,$cd,$34,$0e,$dd,$21,$6b,$c4,$dd,$36,$00,$00 ; 0d40
-    db $dd,$36,$01,$00,$dd,$36,$02,$00,$dd,$21,$b1,$c4,$dd,$7e,$01,$fe ; 0d50
+    db $34,$0e,$21,$85,$c4,$cd,$34,$0e ; 0d40
+    assert $ == $0d48
+; The exit animation hides every ball before RoundLife sees the board.
+    ld a,(Race)
+    or a
+    call nz,SaveBalls
+    xor a
+    ld hl,$c46b
+    ld (hl),a
+    inc hl
+    ld (hl),a
+    inc hl
+    ld (hl),a
+    assert $ == $0d58
+    db $dd,$21,$b1,$c4,$dd,$7e,$01,$fe ; 0d58
     db $f8,$28,$03,$dd,$34,$01,$dd,$7e,$05,$fe,$f8,$28,$03,$dd,$34,$05 ; 0d60
     db $3a,$65,$c4,$e6,$0f,$fe,$02,$28,$09,$3a,$63,$c4,$e6,$0f,$fe,$02 ; 0d70
     db $20,$0a,$dd,$7e,$09,$fe,$f8,$28,$03,$dd,$34,$09,$e1,$e5,$cd,$ab ; 0d80
@@ -2585,14 +2604,14 @@ Packed08:
     db $8c,$46,$12,$00,$8a,$5b,$ff,$16,$ff,$8b,$65,$1a,$85,$b0,$8d,$68
     db $8d,$82,$8b,$9c,$90,$da,$7f
 ; Only Breakanoid uses the permanent bonus. Its low BCD byte grows by
-; ten per clear up to 90. The extra life and sound still apply at cap.
+; thirty per clear up to 90. The extra life and sound still apply at cap.
 AddStock:
     ld hl,Stock
     call PlayerByte
     ld a,(hl)
     cp $90
     ret nc
-    add a,$10
+    add a,$30
     ld (hl),a
     ret
     defs $201a-$,$ff
@@ -2929,17 +2948,112 @@ FrameUI:
     db $16,$03,$32,$10,$d0,$32,$10,$d0,$0b,$78,$b1,$20,$f5,$15,$20,$f2 ; 24c0
     db $c3,$00,$00,$10,$53,$54,$41,$43,$4b,$20,$4f,$56,$45,$52,$46,$4c ; 24d0
     db $4f,$57,$21,$21,$10,$50,$43,$20,$52,$41,$4e,$47,$45,$20,$45,$52 ; 24e0
-    db $52,$4f,$52,$21,$21,$dd,$21,$d2,$c4,$dd,$7e,$00,$a7,$c8,$cb,$47 ; 24f0
-    db $20,$14,$af,$dd,$77,$00,$dd,$77,$01,$dd,$77,$02,$11,$7d,$25,$21 ; 2500
-    db $20,$e7,$cd,$1c,$22,$c9,$cb,$67,$20,$0d,$cb,$e7,$dd,$77,$00,$fd ; 2510
-    db $7e,$00,$c6,$05,$dd,$77,$01,$dd,$7e,$01,$fd,$be,$00,$c0,$3a,$32 ; 2520
-    db $c4,$a7,$c8,$3d,$21,$63,$25,$28,$03,$21,$7d,$25,$dd,$7e,$02,$dd ; 2530
-    db $34,$02,$11,$97,$25,$cd,$4a,$20,$1a,$fe,$ff,$20,$06,$af,$dd,$77 ; 2540
-    db $02,$18,$e9,$11,$20,$e7,$eb,$cd,$f1,$21,$fd,$7e,$00,$c6,$05,$dd ; 2550
-    db $77,$01,$c9,$19,$50,$55,$53,$48,$20,$4f,$4e,$4c,$59,$20,$31,$20 ; 2560
-    db $50,$4c,$41,$59,$45,$52,$20,$42,$55,$54,$54,$4f,$4e,$19,$50,$55 ; 2570
-    db $53,$48,$20,$31,$20,$4f,$52,$20,$32,$20,$50,$4c,$41,$59,$45,$52 ; 2580
-    db $20,$42,$55,$54,$54,$4f,$4e,$00,$01,$02,$03,$04,$05,$06,$ff,$3a ; 2590
+    db $52,$4f,$52,$21,$21 ; end of PC range error
+; FrameUI still takes the original inactive path. No caller arms C4D2.
+; The selector uses PlayerHint, so the old flashing Start body is free.
+    assert $ == $24f5
+    ld ix,$c4d2
+    ld a,(ix+0)
+    and a
+    ret z
+    ret
+
+; Task 05B5 still owns the outgoing player's grid after the explosion.
+; A pending all-clear already has both starting bands from RallyDrain.
+LossBurst:
+    call $0ee4
+    ld a,(Race)
+    or a
+    jp nz,FinalCost
+    ld a,(Mode)
+    or a
+    ret z
+    ld a,($ed71)
+    cp 2
+    ret c                 ; no next serve for this player
+    call LowOccupied      ; rows 19-23 cannot change before row 18 fills
+    ret nz
+LossDepth:
+    ld hl,($ed88)
+    ld de,(LossStop-1)*13
+    add hl,de
+    ld b,13
+    xor a
+.limit:
+    or (hl)
+    inc hl
+    djnz .limit
+    ret nz
+
+    ; Median >= 12 iff at least seven distinct columns reach that far.
+    ; Count each once, even with gaps or several stacked survivors.
+    ld hl,($ed88)
+    ld de,(StartDepth-1)*13
+    add hl,de
+    ld de,13
+    ld b,13
+    ld c,7
+.column:
+    push hl
+    xor a
+    dup LossStop-StartDepth-1
+        or (hl)
+        add hl,de
+    edup
+    or (hl)
+    pop hl
+    jr z,.next
+    dec c
+    ret z
+.next:
+    inc hl
+    djnz .column
+    call March            ; normal phase, recoloring, scroll and sound
+    ld a,12
+    rst $18               ; yield while inputs, watchdog and audio run
+    jr LossDepth
+; Reuse the dormant flashing Start prompt strings and color cycle.
+; Catch D before the native handler clears holds, shots and C659.
+CheckTriple:
+    ld a,(Race)
+    or a
+    jr z,.other
+    ld a,($c658)
+    cp $86
+    jr nz,.other
+    call $53eb            ; remove only capsule/shadow, restore C658
+    jp RefillBalls
+.other:
+    xor a
+    ld ($c448),a
+    jp $538a
+ClearReward:
+    call SaveBalls
+    ld a,($c659)          ; equipped type, never the falling pill
+    ld (NextPower),a
+    ld a,$10
+    call $67ae
+    jp StopClock
+; One parked ball follows the paddle. Fan out only on actual release,
+; after the launch heading is known and the held flag has cleared.
+LaunchExtras:
+    ld (Timing),a
+    ld hl,LaunchCount
+    ld a,(hl)
+    ld (hl),0
+    cp 2
+    ret c
+    jp nz,RefillBalls
+    ld hl,$0202
+    ld ($c469),hl
+    jp AddThird
+PreviewCount:
+    ld a,(LaunchCount)
+    or a
+    ret nz
+    jp BallCount
+    defs $259e-$,0
+    db $ff,$3a
     db $d5,$c4,$a7,$c8,$cb,$47,$ca,$a2,$26,$cb,$67,$cc,$b0,$25,$18,$57 ; 25a0
     db $cb,$e7,$32,$d5,$c4,$21,$80,$e6,$11,$f2,$26,$3e,$01,$cd,$f1,$21 ; 25b0
     db $af,$21,$42,$e7,$11,$ea,$26,$cd,$f1,$21,$cd,$2c,$26,$21,$00,$e5 ; 25c0
@@ -4467,13 +4581,13 @@ DropFrame:
     jp $5329
     defs $4e5e-$,$ff
 CaughtDrop:
-    ld ($c448),a
     ld a,(Mode)
     or a
-    jp z,$538a
+    jp z,CheckTriple
     call ClearPill
     ld a,($c663)           ; stable base even when caught mid-spin
     jp TakePill
+    defs $4e71-$,$ff
 
 ; Right-facing red L, multiplication sign, four decimal digits.
 DrawAmmo:
@@ -4619,24 +4733,27 @@ TakePill:
     jr z,.reduce
     cp $f8
     jr z,TakeFreeze
-    ; Start the stock split with the same flags and saved AF as
-    ; 09BF. Keep C658/C659 free of any Classic power-up state.
+    ; Recheck on catch. A missed ball may have freed any of the three
+    ; slots while D was falling. Preserve both surviving trajectories.
     call BallCount
-    cp 1
-    ret nz
+    cp 3
+    ret nc
     ; A split starts a normal five-return interval. An active Freeze
     ; owns the countdown until its forced drop resets ExtraHits.
     ld a,MultiLimit
     ld (ExtraHits),a
-    ld a,2
-    ld ($c469),a
-    ld ($c46a),a
-    push af
-    jp $0a19
-.reduce:
+    jp RefillBalls
+SaveBalls:
+    call BallCount
+    or a
+    ret z                 ; hatch already saved the pre-exit count
+    ld (LaunchCount),a
+    ret
+    assert $ == $5096
+TakePill.reduce:
     ; A pill that was already falling can outlive a board refill.
     ld a,(Returns)
-    sub 10
+    sub RankCut
     jr nc,.save
     xor a
 .save:
@@ -4812,7 +4929,7 @@ PreviewStartAmmo:
     call DrawAmmo
     jp PreviewFrame
 ServeHatch:
-    call CheckHatch
+    call RestorePower
     ld a,($ed72)
     ret
     assert $ <= $54c2
@@ -4845,7 +4962,7 @@ MeterSteps:
     db 1,3,$8f,low HalfSpan, MidCount,7,$a7,low TickSpan
     db 13,7,$a7,low FullSpan, 21,7,$a7,low IceSpan
     db FastCount,5,$4f,low FastSpan, 35,5,$4f,low SixSpan
-    db RankPillMin,4,$4f,low RankSpan, TopCount,6,$87,low TopSpan
+    db 41,4,$4f,low RankSpan, TopCount,6,$87,low TopSpan
     assert $ == $5500
 
 ; Each ball spends one return. The last one moves the wall without
@@ -5676,12 +5793,12 @@ BrickExtra:
     rrca
     ld e,a
     ld a,(ShortBat)
-    add a,a
-    add a,e
+    add a,e               ; one extra ten while the Vaus is short
     cp 10
     ret c
     ld a,9
     ret
+    defs $5d27-$,$ff
 
 ; At cell 13 the native neighbor scan borrows when subtracting 14.
 ; Its next lookup still has carry set and misses the first brick.
@@ -5810,7 +5927,7 @@ StartPreview:
     or a
     ret z
     call ServeHatch
-    cp 32                  ; no capsule drops in the boss encounter
+    cp 32                  ; boss starts bare, no NEXT or ammo
     ret nc
     and 3
     add a,a
@@ -5981,9 +6098,8 @@ TopSpan:
     db $c9,$fd,$cb,$00,$9e,$e6,$0f,$47,$fd,$34,$06,$23,$7e,$e6,$f0,$28 ; 64e0
     db $05,$0f,$0f,$0f,$0f,$c9,$37,$c9 ; 64f0
     assert $ == $64f8
-; Each player's score is packed BCD in tens. Only the units of
-; One clear is ten packed points in this player's permanent stock.
-; Keep red after the third clear, including high-byte carry.
+; Stock is packed 00, 30, 60 or 90. Each clear still changes the
+; background once. The temporary short-paddle bonus never enters Stock.
 ClearScene:
     call ReadStock
     ld a,d
@@ -5991,16 +6107,16 @@ ClearScene:
     ld a,3
     ret nz
     ld a,e
-    cp $30
-    jr nc,.red
-    rrca
-    rrca
-    rrca
-    rrca
+    ld e,0
+.count:
+    sub $30
+    jr c,.done
+    inc e
+    jr .count
+.done:
+    ld a,e
     ret
-.red:
-    ld a,3
-    ret
+    defs $650d-$,0
 ; On a new serve the native draw pass can paint the destination directly.
 DrawScene:
     ld b,a
@@ -6252,7 +6368,7 @@ IntervalStarts:
     defs $674e-$,$ff
 ; Only the type is random. Use bits 2-5 of the generator and reject
 ; 12-15 here, without waiting for another hit. The caller shifts down
-; to 0-11 for equal thirds with one ball or halves with multiball.
+; to 0-11 for equal thirds with one or two balls, halves with three.
 RollType:
     ld hl,DropSeed
 .retry:
@@ -6398,12 +6514,15 @@ CopyWall:
 ClearOwner:
     ld hl,ClearP1
     jp PlayerByte
-LossBurst:
-    call $0ee4             ; the regular explosion includes DeathCost
-    ld a,(Race)
-    or a
-    ret z
-    jp FinalCost
+LowOccupied:
+    call LowerBase
+    ld b,LowCells
+    xor a
+.check:
+    or (hl)
+    inc hl
+    djnz .check
+    ret
     assert $ <= $68fe
     if $ < $68fe
         defs $68fe-$,$ff
@@ -6846,39 +6965,36 @@ PillPool:
     call BallCount
     ld c,a
     ld a,(Returns)
-    cp FreezeMin
+    cp SupportMin
     jr nc,.roll
-    ld a,1
-    add a,c                ; single gives D, two or three must wait
+    ld a,c
+    cp 3
+    ret nc                 ; three balls hold the earned drop
+    ld a,2                 ; D splits one or replaces the missing third
     ret
 .roll:
     call RollType
     rrca
     rrca
     ld b,a                 ; uniform 0..11
-    ld a,(Returns)
-    cp RankPillMin
-    jr nc,.all
     ld a,c
-    cp 2
-    ld a,1                 ; multiple balls at 26-40 can only get F
-    ret nc
-    and b
-    xor 1
-    inc a                  ; single: even D, odd F
-    ret
-.all:
-    ld a,c
-    cp 2
+    cp 3
     ld a,b
-    jr c,.single
+    jr c,.thirds
     and 1
     ret
-.single:
+.thirds:
     cp 3
     ret c
     sub 3
-    jr .single
+    jr .thirds
+RestorePower:
+    ld a,($c43a)
+    ld (PreviousBat),a
+    ld hl,NextPower
+    ld a,($ed72)
+    jp EquipPower
+    assert $ == $7643
 Packed26:
     db $00,$b5,$01,$ff,$03,$03,$03,$ff,$88,$0c,$8e,$06,$0a,$0a,$0a,$83
     db $20,$86,$19,$0e,$84,$01,$88,$0d,$16,$84,$01,$88,$1a,$00,$1a,$1a
@@ -7172,22 +7288,30 @@ LaserGate:
     ld a,($c465)
     jp $5167
 LaserService:
-    ld a,(Race)
+    ; Fire must release the parked serve before a carried laser can
+    ; consume a button edge or break a brick with the lap clock stopped.
+    assert Timing == Race+1
+    ld hl,(Race)
+    ld a,l
     or a
-    jp z,$512c
+    jr z,.fall
+    ld a,h
+    or a
+    ret z
     ld a,($c659)
     dec a
-    jp nz,$512c
+    jr nz,.fall
     ld a,(Shots)
     ld hl,$c665
     or (hl)
     inc hl
     inc hl
     or (hl)
-    jp nz,$512c
-    ld ($c659),a
+    jr nz,.fall
     ld ($c463),a
-    ld hl,$c658
+    ld hl,$c659
+    ld (hl),a
+    dec l
     bit 7,(hl)
     jr nz,.fall
     ld (hl),a
@@ -7276,20 +7400,18 @@ PickupPolicy:
     sla a
     jp $53d6
 .speed:
-    ld de,$0100
-    call AddScore
+    ; Speed ranks by time. Skip the native 100-point pickup award.
     xor a
     ld ($c454),a         ; release held balls when switching powers
     ld ($c460),a
     ld a,($c659)
-    cp 6
-    jp z,RefillBalls
     ld ($c463),a
     dec a
     ret nz
     call AddVolleys
     call RefreshAmmo
     jp $53e4
+    defs $7ff0-$,$ff
 
 ; Held balls follow the dial from their own X, including after a
 ; slot move. The native launch offset is shared by all three balls.
@@ -7551,7 +7673,7 @@ OpenHatch:
 ; Add the capped combined bonus to the base award in tens.
 BrickAward:
     push hl
-    push bc
+    ; BrickExtra and PlayerByte preserve BC.
     push de
     call BrickExtra
     pop de
@@ -7559,11 +7681,24 @@ BrickAward:
     daa
     ld e,a
     ld d,0
-    pop bc
     pop hl
     jp AddScore
-    defs $87fc-$,$ff
-    defs $8805-$,$ff
+EquipPower:
+    cp 32
+    ld a,(hl)
+    ld (hl),0
+    jr nz,.equip
+    ; Never take a paddle upgrade or multiball into the final boss.
+    assert LaunchCount == NextPower-1
+    dec l
+    xor a
+    ld (hl),a
+.equip:
+    ld ($c463),a
+    ld l,a
+    ld h,a
+    ld ($c658),hl
+    jp CheckHatch
     assert $ <= $8808
     if $ < $8808
         defs $8808-$,$ff
@@ -8735,8 +8870,6 @@ ShiftLower:
 ; DetectDrain may have freed any slot. Promote a survivor to the
 ; primary slot if necessary before branching to the native split.
 RefillBalls:
-    xor a
-    ld ($c463),a
     ld hl,$0202
     ld ($c469),hl
     ld a,($c46b)
@@ -8777,6 +8910,7 @@ RefillBalls:
     jp z,AddThird
     push af
     jp $0a19
+    defs $9d7b-$,$ff
 
 ShadowFree:
     ld a,($c463)

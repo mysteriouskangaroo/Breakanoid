@@ -59,13 +59,14 @@ local function drop(id)
 end
 local function catch(id)
  local n=balls()
+ local power=id==6 and u(0xc659) or id
  for k=1,160 do
   if u(0xc4a1)==0 then break end
   assert(balls()==n,"pills clobbered balls")
   park() step()
   if u(0xc4a1)==140 then m.video:snapshot() end
  end
- assert(u(0xc4a1)==0 and u(0xc659)==id and u(0xc658)==id,"catch "..id.." active "..u(0xc659))
+ assert(u(0xc4a1)==0 and u(0xc659)==power and u(0xc658)==power,"catch "..id.." active "..u(0xc659))
  wait(2)
  assert(balls()==(id==6 and 3 or n),"count after "..id)
 end
@@ -104,7 +105,7 @@ local function run()
  drop(3) catch(3)
  wait(45)
  drop(6) catch(6)
- assert(u(0xc469)==2 and u(0xc46a)==2,"triple")
+ assert(u(0xc469)==2 and u(0xc46a)==2 and u(0xc465)==3,"triple keeps Sticky")
  drop(1) catch(1)
  assert(u(0xc6fc)==0x10,"initial ammo")
  wait(48)

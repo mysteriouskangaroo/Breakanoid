@@ -122,7 +122,7 @@ mark the speed steps at 5, 29 and 46. The first speed change also
 reduces the normal drop interval from five returns to four. Within a
 speed band the fill switches from pen 3 to pen 4 at ranks 13, 31 and
 51 for intervals of three, two and one. Each vertical slice is flat.
-IceSpan has the F unlock at 26 and RankSpan shows R at 41. Some bank 7
+IceSpan shows F and R together at 26. RankSpan is plain. Some bank 7
 graphics share tile numbers with the background graphics. IsFloor and
 ScrollFloor check bit 2 of the attribute to protect the meter during
 wipes and wall movement.
@@ -165,34 +165,33 @@ row, carries holes down and inserts a new row. The first four incoming
 rows are blank. The next four are blue. March recolors only survivors
 entering rows 5, 9 and 13. ContactSpeed and LowHit use the current value
 when a brick breaks. BrickAward at 87E4 adds the permanent bonus in
-units of ten. BrickExtra at 5D10 includes up to two more units for
+units of ten. BrickExtra at 5D10 includes one more unit for
 ShortBat and limits the total to nine before BrickAward adds the base. Before any
-clears the small Vaus earns 90 for blue, 70 for orange, 50 for
-green and 30 for yellow, including all five rows of the lower grid.
+clears the small Vaus earns 80 for blue, 60 for orange, 40 for
+green and 20 for yellow, including all five rows of the lower grid.
 LatchShrink requests the shrink sound on the first ceiling contact.
 The HUD stays visible and ServeSpeed resets ShortBat on the next life.
 
 ## Pills, all clear and loss
 
 OfferDrop runs on actual brick breaks in both grids. NewRally starts
-PillLeft at C6AC at 20 for each life. ChooseDrop at 1F87 skips breaks
+PillLeft at C6AC at 15 for each life. ChooseDrop at 1F87 skips breaks
 while a pill is in flight. Otherwise every color counts down to zero.
 The break reaching zero releases a pill if it is blue, orange-red or
 green. Yellow holds the counter at zero until the next eligible break.
-Release resets the count to 20. Multiple balls share one count.
+Release resets the count to 15. Multiple balls share one count.
 
-Before rank 26 a single ball gets D directly. With more balls the
+Before rank 26 one or two balls get D directly. With three balls the
 counter stays at zero until the next eligible break with a legal type.
 Neither case advances the seed. From rank 26, RollType at 674E runs on release. It advances the seed at C6AA
 with (5 * seed + 83) modulo 256, using bits 2 through 5. Outcomes
 12 through 15 reroll immediately. PillPool at 760C divides the twelve accepted
 values evenly among the types available at release.
 
-| Rank | One ball | Two or three balls |
+| Rank | One or two balls | Three balls |
 | --- | --- | --- |
 | 0-25 | D | Hold the earned pill |
-| 26-40 | F or D | F |
-| 41-52 | R, F or D | R or F |
+| 26-52 | R, F or D | R or F |
 
 A released pill keeps its type if a board refill lowers rank before pickup.
 
@@ -208,13 +207,15 @@ All three use the original 5329 rotation, fall, miss and catch tests.
 The initial hold is ten frames. Subsequent frames last seven updates
 except frame five, which lasts fifteen. At 5387 CaughtDrop dispatches
 by the saved base pair C663, independent of the visible rotation.
-D enters the original split routine at 0A19 after a second ball-count check.
+D checks the live count again on pickup. RefillBalls at 9D26 promotes a
+survivor when needed and splits one ball at 0A19 or adds only the
+missing third at 9E14. A full set of three rejects a redundant D.
 Classic and Speed Mode resume the normal pickup at 538A.
 
-R takes ten from the current rank, floored at zero. SetRank immediately selects the
+R takes seven from the current rank, floored at zero. SetRank immediately selects the
 corresponding ball speed. It requests laser command 06. F requests gold hit 16h and
-sets C70C to ten even on repeat pickups. CountReturn spends one per
-paddle contact before rank or multiball credit can advance. The tenth
+sets C70C to six even on repeat pickups. CountReturn spends one per
+paddle contact before rank or multiball credit can advance. The sixth
 contact branches to ForceDrop, queues one row and reloads C6AB. Rank
 stays unchanged through that contact. Time between contacts has no
 effect. A new serve resets the counter. On a single ball the next
@@ -224,7 +225,7 @@ drop at thaw and the scheduled drop at 43 come on consecutive returns.
 The final brick scores at the existing rate. With ED83 at two including
 the reserve, ClearedCount requests sound 10h and EarnLife adds one life
 to ED71, saturating at 255. AddStock at 200B increases the permanent
-bonus by ten up to 90 per player. C6FC and C6FD hold the packed values.
+bonus by 30 up to 90 per player. C6FC and C6FD hold the packed values.
 The high bytes at C6FE and C6FF stay zero in Breakanoid. ResetStock clears
 both balances at game start. Speed Mode uses ChangeStock independently
 for its four-digit laser balance.
@@ -250,7 +251,26 @@ If the last ball drains before the refill return, RallyDrain clears
 that player's pending flag, resets the phase and calls PlainBricks.
 The next serve paints the earned pattern. Otherwise it clears cells in the
 active player's row 23 and adjusts ED83. Rows 1 through 22,
-the player's phase and the other player's board remain intact.
+the player's phase and the other player's board survive that cleanup.
+
+After the explosion at 0EE4, LossBurst checks for a remaining life before
+the player swap. LowOccupied rejects any survivor in the lower grid.
+LossDepth first checks row 18 and then counts distinct columns occupied
+anywhere in rows 12 through 17. Seven columns put the median at or below
+the opening wall's lower edge on screen. Empty columns count as depth zero.
+If neither stop applies, March advances the usual four-blank, four-filled
+sequence with its sound. The task yields for 12 frames and checks again.
+The lower grid stays empty because row 18 stops the next step. No new
+RAM state is needed. A pending all-clear has already restored all 13
+columns at row 12. Classic returns after the explosion and Speed Mode
+retains its FinalCost path.
+
+The selector's PlayerHint owns the Start instructions. The old flashing
+prompt has no writer arming C4D2. FrameUI still calls 24F5 and takes its
+original inactive return at 24FD. A second return at 24FE keeps the
+interrupt out of task code in the retired prompt, strings and color
+cycle through 259D. Speed Mode also uses this space for pill handling,
+round rewards, the launch split and the pending ball count preview.
 
 ## Movement and rendering
 
@@ -275,7 +295,7 @@ every two through 51 and every return at 52.
 The first speed change coincides with the first wall drop at rank 5.
 Rank 29 falls between drops at 28 and 31. Rank 46 falls between 45
 and 47. The shared SetRank path handles all three cases. An R at rank
-52 takes the player to rank 42 and speed 7. A refill halves the current
+52 takes the player to rank 45 and speed 7. A refill halves the current
 rank, so the maximum becomes 26 and speed 6.
 
 C6AB stores the remaining multiball protection. TakePill sets it to
@@ -355,8 +375,8 @@ build checks every expanded cell against the canonical source build.
 ## Background transitions
 
 ClearScene converts the active player's permanent packed bonus into a
-pattern. Zero selects blue, 10 selects green, 20 selects the blue maze
-and any value of 30 or higher selects red, including high-byte carries.
+pattern. Zero selects blue, 30 selects green, 60 selects the blue maze
+and 90 selects red. The permanent bonus stays at 90 after three clears.
 DrawScene selects the descriptor on serve. A final brick starts the
 wait for a refill. The next paddle return starts the transition through
 NextScene at 6855. Red has no further transitions.

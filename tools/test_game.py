@@ -20,9 +20,9 @@ if __name__ == '__main__':
     check(build['mame']=='smoke passed' and build['archive']==archive, 'rebuild before testing')
     check(build['source']==digest((root/'asm/program.asm').read_bytes()), 'stale source')
     cases = [('smoke',36),('menu',25),('lives',100),('roof',85),('field',300),('doubles',70),('boundary',50),
-             ('serve',55),('corner',28),('pills',60),('multi',30),('clear',35),
+             ('march',100),('serve',55),('corner',28),('pills',100),('multi',30),('clear',35),
              ('bonus',40),('speed',36),('wide',140),('angles',32),('sweep',32),('shrink',32),('ranks',415),
-             ('fade',98),('colors',90),('race',55),('speedpills',105),('relay',55),('times',82),('finish',70),('lap',48),('penalty',43),('bosslimit',70),('bosscost',70),('bossloss',38)]
+             ('fade',98),('colors',90),('race',55),('speedpills',105),('carry',90),('relay',55),('times',82),('finish',70),('lap',48),('penalty',43),('bosslimit',70),('bosscost',70),('bossloss',38)]
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(test,cases))
     report.write_text(json.dumps(dict(status='passed',archive=archive,cases=results),indent=2)+'\n')

@@ -10,7 +10,7 @@ local pillY,pillID=0,0
 emu.register_frame_done(function()
  f=f+1
  -- Follow the ball until rank 28, then aim off-center for a wide return.
- if f==1043 or f==1047 then fire:set_value(f==1043 and 1 or 0) end
+ if f==1046 or f==1050 then fire:set_value(f==1046 and 1 or 0) end
  if f==700 or f==706 then sys["Coin 1"]:set_value(f==700 and 1 or 0) end
  if f==740 then dial:set_value(18) end
  if f==756 then dial:set_value(36) end
